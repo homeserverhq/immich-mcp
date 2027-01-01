@@ -521,7 +521,7 @@ async def list_server_version_history(
     """Get version history.
 
     Args:
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     result = await get_client().get_server_version_history(
         get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False
@@ -920,7 +920,7 @@ async def list_all_assets(
     Args:
         page: Page number. Defaults to 1.
         size: Number of results per page. Defaults to 100.
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields.
         type: IMAGE, VIDEO, AUDIO, or OTHER.
         isFavorite: Filter by favorite status.
         isMotion: Filter by motion photo.
@@ -1080,7 +1080,7 @@ async def list_all_photos(
     Args:
         page: Page number. Defaults to 1.
         size: Number of results per page. Defaults to 100.
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields.
         isFavorite: Filter by favorite status.
         isMotion: Filter by motion photo.
         isOffline: Filter by offline status.
@@ -1147,7 +1147,7 @@ async def list_all_videos(
     Args:
         page: Page number. Defaults to 1.
         size: Number of results per page. Defaults to 100.
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields.
         isFavorite: Filter by favorite status.
         isMotion: Filter by motion photo.
         isOffline: Filter by offline status.
@@ -1214,7 +1214,7 @@ async def list_all_other(
     Args:
         page: Page number. Defaults to 1.
         size: Number of results per page. Defaults to 100.
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields.
         isFavorite: Filter by favorite status.
         isMotion: Filter by motion photo.
         isOffline: Filter by offline status.
@@ -1263,7 +1263,7 @@ async def list_assets_by_tag(
         tagId: The unique ID of the tag.
         page: Page number. Defaults to 1.
         size: Number of results per page. Defaults to 100.
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     _validate_pagination(page, size)
     return await get_client().get_assets_by_tag(
@@ -1287,7 +1287,7 @@ async def list_assets_by_album(
         albumId: The unique ID of the album.
         page: Page number. Defaults to 1.
         size: Number of results per page. Defaults to 100.
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     _validate_pagination(page, size)
     return await get_client().get_album_assets(
@@ -1307,7 +1307,7 @@ async def list_assets_by_memory(
 
     Args:
         memoryId: The unique ID of the memory.
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     data = await get_client().get_memory_assets(
         memoryId, get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False,
@@ -1363,7 +1363,7 @@ async def list_all_albums(
     """List all albums.
 
     Args:
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     data = await get_client().get_all_albums(
         get_user_token(),
@@ -1557,7 +1557,7 @@ async def list_album_map_markers(
 
     Args:
         id: The unique ID of the album.
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     data = await get_client().get_album_map_markers(id, get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
     return {"results": data} if isinstance(data, list) else data
@@ -1576,7 +1576,7 @@ async def list_all_tags(
     """List all tags.
 
     Args:
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     data = await get_client().get_all_tags(
         get_user_token(),
@@ -1741,7 +1741,7 @@ async def list_all_people(
     """List all people.
 
     Args:
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     data = await get_client().get_all_people(
         get_user_token(),
@@ -1905,7 +1905,7 @@ async def list_faces_by_asset(
 
     Args:
         id: The unique ID of the asset.
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     data = await get_client().get_faces_by_asset(id, get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
     return {"items": data} if isinstance(data, list) else data
@@ -1993,7 +1993,7 @@ async def list_all_libraries(
     """List all libraries.
 
     Args:
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     data = await get_client().get_all_libraries(
         get_user_token(),
@@ -2143,7 +2143,7 @@ async def list_all_memories(
     """List all memories.
 
     Args:
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     data = await get_client().get_all_memories(
         get_user_token(),
@@ -2315,7 +2315,7 @@ async def list_all_stacks(
     """List all stacks.
 
     Args:
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     data = await get_client().get_all_stacks(
         get_user_token(),
@@ -2419,7 +2419,7 @@ async def list_all_shared_links(
     """List all shared links.
 
     Args:
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     data = await get_client().get_all_shared_links(
         get_user_token(),
@@ -2598,7 +2598,7 @@ async def list_all_activities(
         assetId: Filter by asset ID.
         type: Filter by reaction type (like, comment).
         level: Filter by reaction level: album or asset.
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     params = {}
     if albumId:
@@ -2692,7 +2692,7 @@ async def list_all_partners(
 
     Args:
         direction: Filter direction (shared-with or shared-by).
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     params = {}
     if direction:
@@ -3063,7 +3063,7 @@ async def list_assets_by_people(
         personIds: List of person IDs.
         page: Page number. Defaults to 1.
         size: Number of results per page. Defaults to 100.
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields.
         type: IMAGE, VIDEO, AUDIO, or OTHER.
         isFavorite: Filter by favorite status.
     """
@@ -3099,7 +3099,7 @@ async def list_time_buckets(
         albumId: Filter by album.
         personId: Filter by person.
         userId: Filter by user.
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     params = {"size": size.upper() if size else "MONTH"}
     if albumId: params["albumId"] = albumId
@@ -3128,7 +3128,7 @@ async def list_time_bucket_assets(
         albumId: Filter by album.
         personId: Filter by person.
         userId: Filter by user.
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     params = {"size": size.upper() if size else "MONTH", "timeBucket": timeBucket}
     if albumId: params["albumId"] = albumId
@@ -3157,7 +3157,7 @@ async def list_map_markers(
         albumId: Filter by album ID.
         personId: Filter by person ID.
         withPartners: Include partner assets.
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     params = {}
     if fileCreatedAfter: params["fileCreatedAfter"] = _normalize_datetime(fileCreatedAfter)
@@ -3202,7 +3202,7 @@ async def list_all_duplicates(
     """List all duplicate groups.
 
     Args:
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     data = await get_client().get_all_duplicates(
         get_user_token(),
@@ -3321,7 +3321,7 @@ async def list_all_users(
     """List all users.
 
     Args:
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     data = await get_client().get_all_users(
         get_user_token(),

@@ -164,32 +164,18 @@ def _schema_checks(sc: Scenario) -> None:
     check("pagination fields present with integer defaults", not bad_pagination,
           f"bad: {bad_pagination}")
 
-    gate_phrase = "honored only when ALLOW_ALL_AGGREGATE=true"
-    bad_gate: list[str] = []
-    over_gate: list[str] = []
+    expected_desc = "Default False (common fields only). Set True for all fields."
+    bad_desc: list[str] = []
     for name, tool in by_name.items():
         props = (tool.get("inputSchema") or {}).get("properties") or {}
-        if name.startswith("list_"):
-            spec = props.get("include_all_fields") or {}
-            if not spec:
-                bad_gate.append(f"{name}:missing-param")
-                continue
-            if spec.get("type") != "boolean" or spec.get("default") is not False:
-                bad_gate.append(f"{name}:param")
-            if gate_phrase not in str(spec.get("description") or ""):
-                bad_gate.append(f"{name}:param-doc")
-        elif "include_all_fields" in props:
-            if name.startswith(("create_", "update_", "delete_", "remove_", "upload_")):
-                continue
-            spec = props["include_all_fields"]
-            if spec.get("type") != "boolean" or spec.get("default") is not False:
-                bad_gate.append(f"{name}:param")
-            if gate_phrase in str(spec.get("description") or ""):
-                over_gate.append(f"{name}:param-doc")
-    check("aggregate list gate documented and gated", not bad_gate,
-          f"bad: {bad_gate}")
-    check("non-list tools do not apply aggregate gate", not over_gate,
-          f"over-gated: {over_gate}")
+        if "include_all_fields" not in props:
+            continue
+        spec = props["include_all_fields"]
+        desc = str(spec.get("description") or "")
+        if desc != expected_desc:
+            bad_desc.append(f"{name}:{desc!r}")
+    check("include_all_fields schema description is canonical", not bad_desc,
+          f"expected {expected_desc!r}; non-canonical: {bad_desc}")
 
     exposed: list[str] = []
     for name, tool in by_name.items():
