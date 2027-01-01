@@ -20,7 +20,7 @@ with full CRUD, search, timeline, map, and relationship management.
   and maximize context window efficiency.
 - **🚀 Efficient Gets** — GET responses return only commonly used fields by
   default. Full objects are available via an `include_all_fields` flag.
-- **🧪 Comprehensive Testing** — 157 automated tests covering all tool
+- **🧪 Comprehensive Testing** — 161 automated tests covering all tool
   domains, run via the test runner pipeline.
 - **🏷️ Tool Annotations** — All tools expose standard MCP ToolAnnotations hints (readOnlyHint, destructiveHint, idempotentHint, openWorldHint). The tags field carries grouping metadata (basic/primary/advanced + immich).
 
@@ -29,10 +29,10 @@ with full CRUD, search, timeline, map, and relationship management.
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `IMMICH_BASE_URL` | Yes | Docker-internal URL of the Immich server (e.g. `http://immich-app:2283`). |
+| `IMMICH_PUBLIC_URL` | No | External client-facing URL of your Immich instance (e.g. `https://immich.example.com`). When set, certain tools apply this base URL to the response. Falls back to `IMMICH_BASE_URL` if unset. |
 | `MCP_SERVER_PORT` | Yes | Port number the MCP server listens on |
 | `ALLOW_ALL_AGGREGATE` | No | When `true`, aggregate listing tools honor the `include_all_fields` parameter. When `false` (default), the parameter is silently forced to `False` for aggregate list operations. |
 | `IS_STATEFUL` | No | When `true`, uses stateful Streamable HTTP with session tracking. When `false` (default), uses stateless mode. |
-| `IMMICH_PUBLIC_URL` | No | Public-facing base URL of the Immich server (e.g. `https://immich.example.com`). Used to construct user-accessible URLs for thumbnails, originals, and profile images. Defaults to `IMMICH_BASE_URL` if not set. |
 
 ## 📦 Installation & Local Development
 

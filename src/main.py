@@ -49,13 +49,41 @@ def get_user_token() -> Optional[str]:
 
 def _normalize_datetime(value: str) -> str:
     import re, datetime as dt
-    if re.match(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$', value):
-        parsed = dt.datetime.fromisoformat(value)
-        parsed = parsed.astimezone(dt.timezone.utc)
-        return parsed.strftime('%Y-%m-%dT%H:%M:%S') + 'Z'
-    if re.match(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}', value):
-        raise ValueError("Timezone offset required. Use 2026-06-22T15:00:00-04:00")
+    if not value:
+        return value
+    if not re.match(
+        r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[+-]\d{2}:\d{2}|Z)$',
+        value,
+    ):
+        raise ValueError(
+            f"Invalid datetime: {value}. Timezone offset is required. "
+            "Use ISO 8601 format: 2026-06-22T15:00:00-04:00"
+        )
+    parsed = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    parsed = parsed.astimezone(dt.timezone.utc)
+    return parsed.strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def _normalize_date(value: str) -> str:
+    import re, datetime as dt
+    if not value:
+        return value
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
+        raise ValueError(
+            f"Invalid date: {value}. Use ISO 8601 date format: 2026-06-22"
+        )
+    dt.date.fromisoformat(value)
     return value
+
+
+MAX_PAGE_SIZE = 1000
+
+
+def _validate_pagination(page: int, size: int) -> None:
+    if page < 1:
+        raise ValueError("page must be >= 1")
+    if size < 1 or size > MAX_PAGE_SIZE:
+        raise ValueError(f"size must be between 1 and {MAX_PAGE_SIZE}")
 
 
 def _norm_datetime_in_dict(data: dict) -> dict:
@@ -69,8 +97,8 @@ def _norm_datetime_in_dict(data: dict) -> dict:
 class CreateAlbumParam(BaseModel):
     albumName: str
     description: str = ""
-    albumUsers: str = ""
-    assetIds: str = ""
+    albumUsers: list[str] = []
+    assetIds: list[str] = []
 
 class UpdateAlbumParam(BaseModel):
     albumName: Optional[str] = None
@@ -106,19 +134,19 @@ class UpsertTagsParam(BaseModel):
 class CreateLibraryParam(BaseModel):
     ownerId: str
     name: str = ""
-    importPaths: str = ""
-    exclusionPatterns: str = ""
+    importPaths: list[str] = []
+    exclusionPatterns: list[str] = []
 
 class UpdateLibraryParam(BaseModel):
     name: Optional[str] = None
-    importPaths: Optional[str] = None
-    exclusionPatterns: Optional[str] = None
+    importPaths: Optional[list[str]] = None
+    exclusionPatterns: Optional[list[str]] = None
 
 class CreateMemoryParam(BaseModel):
     type: str
     memoryAt: str
-    data: str
-    assetIds: str = ""
+    data: dict = {}
+    assetIds: list[str] = []
     isSaved: bool = False
     hideAt: str = ""
     showAt: str = ""
@@ -137,7 +165,7 @@ class UpdateStackParam(BaseModel):
 
 class CreateSharedLinkParam(BaseModel):
     type: str
-    assetIds: str = ""
+    assetIds: list[str] = []
     albumId: str = ""
     description: str = ""
     expiresAt: str = ""
@@ -262,9 +290,9 @@ class SearchMetadataParam(BaseModel):
     description: Optional[str] = None
     ocr: Optional[str] = None
     rating: Optional[int] = None
-    personIds: str = ""
-    tagIds: str = ""
-    albumIds: str = ""
+    personIds: list[str] = []
+    tagIds: list[str] = []
+    albumIds: list[str] = []
     libraryId: Optional[str] = None
     order: Optional[str] = None
     withExif: bool = False
@@ -303,9 +331,9 @@ class SmartSearchParam(BaseModel):
     lensModel: Optional[str] = None
     ocr: Optional[str] = None
     rating: Optional[int] = None
-    personIds: str = ""
-    tagIds: str = ""
-    albumIds: str = ""
+    personIds: list[str] = []
+    tagIds: list[str] = []
+    albumIds: list[str] = []
     libraryId: Optional[str] = None
     queryAssetId: Optional[str] = None
     language: Optional[str] = None
@@ -361,8 +389,8 @@ class AssetEditItem(BaseModel):
     tags={"basic", "immich"}, annotations=ToolAnnotations(title="Get Server Ping", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_server_ping(
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Check if the Immich server is reachable.
 
@@ -375,8 +403,8 @@ async def get_server_ping(
     tags={"basic", "immich"}, annotations=ToolAnnotations(title="Get Server Version", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_server_version(
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get the Immich server version.
 
@@ -389,8 +417,8 @@ async def get_server_version(
     tags={"basic", "immich"}, annotations=ToolAnnotations(title="Get Server About", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_server_about(
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get general server information.
 
@@ -403,8 +431,8 @@ async def get_server_about(
     tags={"basic", "immich"}, annotations=ToolAnnotations(title="Get Server Config", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_server_config(
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get the server configuration settings.
 
@@ -417,8 +445,8 @@ async def get_server_config(
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Get Server Features", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_server_features(
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get the server feature flags.
 
@@ -431,8 +459,8 @@ async def get_server_features(
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Get Server Statistics", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_server_statistics(
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get server usage statistics.
 
@@ -445,8 +473,8 @@ async def get_server_statistics(
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Get Server Storage", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_server_storage(
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get server storage information.
 
@@ -459,8 +487,8 @@ async def get_server_storage(
     tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Get Server Media Types", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_server_media_types(
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get supported media types.
 
@@ -473,8 +501,8 @@ async def get_server_media_types(
     tags={"basic", "immich"}, annotations=ToolAnnotations(title="Get Server Version Check", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_server_version_check(
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get version check status.
 
@@ -487,10 +515,14 @@ async def get_server_version_check(
     tags={"advanced", "immich"}, annotations=ToolAnnotations(title="List Server Version History", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def list_server_version_history(
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
-    """Get version history."""
+    """Get version history.
+
+    Args:
+        include_all_fields: Default False (common fields only). Set True for all fields.
+    """
     result = await get_client().get_server_version_history(
         get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False
     )
@@ -500,15 +532,15 @@ async def list_server_version_history(
     tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Get Server Apk Links", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_server_apk_links(
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get APK download links.
 
     Args:
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
-    return await get_client().get_server_apk_links(get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    return await get_client().get_server_apk_links(get_user_token(), include_all_fields=include_all_fields)
 
 # =============================================================================
 # Asset Tools
@@ -518,9 +550,9 @@ async def get_server_apk_links(
     tags={"basic", "immich"}, annotations=ToolAnnotations(title="Get Asset By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_asset_by_id(
-id: str,
-ctx: Context,
-include_all_fields: bool = False,
+    id: str,
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get a single asset by its ID.
 
@@ -536,8 +568,8 @@ include_all_fields: bool = False,
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Get Asset Statistics", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_asset_statistics(
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get asset statistics (total count, image/video counts).
 
@@ -551,7 +583,7 @@ async def get_asset_statistics(
 )
 async def get_asset_exif(
     id: str,
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get EXIF data for an asset.
 
@@ -567,8 +599,8 @@ async def get_asset_exif(
 )
 async def get_asset_ocr(
     id: str,
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get OCR data for an asset.
 
@@ -576,7 +608,7 @@ async def get_asset_ocr(
         id: The unique ID of the asset.
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
-    data = await get_client().get_asset_ocr(id, get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    data = await get_client().get_asset_ocr(id, get_user_token(), include_all_fields=include_all_fields)
     return {"items": data} if isinstance(data, list) else data
 
 @mcp.tool(
@@ -584,8 +616,8 @@ async def get_asset_ocr(
 )
 async def get_asset_metadata(
     id: str,
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get metadata for an asset.
 
@@ -593,7 +625,7 @@ async def get_asset_metadata(
         id: The unique ID of the asset.
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
-    data = await get_client().get_asset_metadata(id, get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    data = await get_client().get_asset_metadata(id, get_user_token(), include_all_fields=include_all_fields)
     return {"items": data} if isinstance(data, list) else data
 
 @mcp.tool(
@@ -602,8 +634,8 @@ async def get_asset_metadata(
 async def get_asset_metadata_by_key(
     id: str,
     key: str,
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get specific metadata key for an asset.
 
@@ -619,8 +651,8 @@ async def get_asset_metadata_by_key(
 )
 async def get_asset_edits(
     id: str,
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get edit history for an asset.
 
@@ -628,14 +660,14 @@ async def get_asset_edits(
         id: The unique ID of the asset.
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
-    return await get_client().get_asset_edits(id, get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    return await get_client().get_asset_edits(id, get_user_token(), include_all_fields=include_all_fields)
 
 @mcp.tool(
     tags={"basic", "immich"}, annotations=ToolAnnotations(title="Get Asset Thumbnail Url", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_asset_thumbnail_url(
     id: str,
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get the URL to view an asset's thumbnail.
 
@@ -650,7 +682,7 @@ async def get_asset_thumbnail_url(
 )
 async def get_asset_original_url(
     id: str,
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get the URL to download an asset's original file.
 
@@ -665,7 +697,7 @@ async def get_asset_original_url(
 )
 async def get_asset_video_url(
     id: str,
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get the URL to play an asset's video.
 
@@ -679,16 +711,16 @@ async def get_asset_video_url(
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Update Asset", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def update_asset(
-id: str,
-ctx: Context,
-isFavorite: Optional[bool] = None,
-description: Optional[str] = None,
-latitude: Optional[float] = None,
-longitude: Optional[float] = None,
-dateTimeOriginal: Optional[str] = None,
-rating: Optional[int] = None,
-visibility: Optional[str] = None,
-livePhotoVideoId: Optional[str] = None,
+    id: str,
+    isFavorite: Optional[bool] = None,
+    description: Optional[str] = None,
+    latitude: Optional[float] = None,
+    longitude: Optional[float] = None,
+    dateTimeOriginal: Optional[str] = None,
+    rating: Optional[int] = None,
+    visibility: Optional[str] = None,
+    livePhotoVideoId: Optional[str] = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update an asset's properties.
 
@@ -706,7 +738,8 @@ livePhotoVideoId: Optional[str] = None,
     params = UpdateAssetParam(
         isFavorite=isFavorite, description=description,
         latitude=latitude, longitude=longitude,
-        dateTimeOriginal=dateTimeOriginal, rating=rating,
+        dateTimeOriginal=_normalize_datetime(dateTimeOriginal) if dateTimeOriginal is not None else None,
+        rating=rating,
         visibility=visibility, livePhotoVideoId=livePhotoVideoId,
     )
     return await get_client().update_asset(
@@ -719,14 +752,21 @@ livePhotoVideoId: Optional[str] = None,
 async def update_asset_edits(
     id: str,
     edits: list[AssetEditItem],
-    ctx: Context,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Apply edits to an existing asset.
 
     Args:
         id: The unique ID of the asset.
-        edits: List of edit operations to apply. Each item has an action
-            ('crop', 'rotate', or 'mirror') and corresponding parameters.
+        edits: List of edit operations to apply. Example: [{"action": "crop", "parameters": {"x": 0, "y": 0, "width": 100, "height": 100}}] Example: [{"action": "rotate", "parameters": {"angle": 90}}] Example: [{"action": "mirror", "parameters": {"axis": "horizontal"}}] Each entry is an object with:
+            - action (str): crop, rotate, or mirror.
+            - parameters (object): Parameters for the edit action. Use the matching parameters type for the chosen action.
+            - x (int): Top-left X coordinate in pixels.
+            - y (int): Top-left Y coordinate in pixels.
+            - width (int): Width of the crop rectangle in pixels.
+            - height (int): Height of the crop rectangle in pixels.
+            - angle (float): 0, 90, 180, or 270.
+            - axis (str): horizontal or vertical.
     """
     payload = {"edits": [e.model_dump() for e in edits]}
     return await get_client().update_asset_edits(id, payload, get_user_token(), include_all_fields=ALLOW_ALL_AGGREGATE)
@@ -737,26 +777,27 @@ async def update_asset_edits(
 async def update_asset_metadata(
     id: str,
     items: list[AssetMetadataEntry],
-    ctx: Context,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update metadata for an asset.
 
     Args:
         id: The unique ID of the asset.
-        items: List of metadata entries. Each entry has a key (string) and
-            value (arbitrary JSON object, e.g. {'someField': 'someValue'}).
+        items: List of metadata entries. Example: [{"key": "mobile-app", "value": {"someField": "someValue"}}] Each entry is an object with:
+            - key (str): Metadata key (e.g. 'mobile-app').
+            - value (object): Metadata value as an arbitrary JSON object (e.g. {'someField': 'someValue'}).
     """
     payload = {"items": [{"key": i.key, "value": i.value} for i in items]}
     result = await get_client().update_asset_metadata(id, payload, get_user_token(), include_all_fields=ALLOW_ALL_AGGREGATE)
     return {"results": result} if isinstance(result, list) else result
 
 @mcp.tool(
-    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Delete Assets", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Delete Assets", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
 async def delete_assets(
-ids: list[str],
-ctx: Context,
-force: bool = False,
+    ids: list[str],
+    force: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Delete assets by IDs.
 
@@ -773,17 +814,17 @@ force: bool = False,
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Bulk Update Assets", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def bulk_update_assets(
-ids: list[str],
-ctx: Context,
-isFavorite: Optional[bool] = None,
-description: Optional[str] = None,
-latitude: Optional[float] = None,
-longitude: Optional[float] = None,
-dateTimeOriginal: Optional[str] = None,
-rating: Optional[int] = None,
-visibility: Optional[str] = None,
-duplicateId: Optional[str] = None,
-timeZone: Optional[str] = None,
+    ids: list[str],
+    isFavorite: Optional[bool] = None,
+    description: Optional[str] = None,
+    latitude: Optional[float] = None,
+    longitude: Optional[float] = None,
+    dateTimeOriginal: Optional[str] = None,
+    rating: Optional[int] = None,
+    visibility: Optional[str] = None,
+    duplicateId: Optional[str] = None,
+    timeZone: Optional[str] = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update multiple assets at once.
 
@@ -803,7 +844,8 @@ timeZone: Optional[str] = None,
         ids=ids,
         isFavorite=isFavorite, description=description,
         latitude=latitude, longitude=longitude,
-        dateTimeOriginal=dateTimeOriginal, rating=rating,
+        dateTimeOriginal=_normalize_datetime(dateTimeOriginal) if dateTimeOriginal is not None else None,
+        rating=rating,
         visibility=visibility, duplicateId=duplicateId, timeZone=timeZone,
     )
     return await get_client().bulk_update_assets(
@@ -811,17 +853,17 @@ timeZone: Optional[str] = None,
     )
 
 @mcp.tool(
-    tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Copy Asset", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
+    tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Copy Asset", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
 async def copy_asset(
-sourceId: str,
-targetId: str,
-ctx: Context,
-albums: bool = False,
-favorite: bool = False,
-sharedLinks: bool = False,
-sidecar: bool = False,
-stack: bool = False,
+    sourceId: str,
+    targetId: str,
+    albums: bool = False,
+    favorite: bool = False,
+    sharedLinks: bool = False,
+    sidecar: bool = False,
+    stack: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Copy metadata from one asset to another.
 
@@ -847,7 +889,6 @@ stack: bool = False,
     tags={"basic", "immich"}, annotations=ToolAnnotations(title="List All Assets", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def list_all_assets(
-    ctx: Context,
     page: int = 1,
     size: int = 100,
     include_all_fields: bool = False,
@@ -872,6 +913,7 @@ async def list_all_assets(
     withExif: bool = False,
     withPeople: bool = False,
     withStacked: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List every photo, video, and audio file in the library. Returns thumbnails, file metadata, playback URLs, and owner info for each asset.
 
@@ -938,14 +980,15 @@ async def _list_assets_by_type(
     withPeople: bool,
     withStacked: bool,
 ) -> dict[str, Any]:
+    _validate_pagination(page, size)
     payload: dict[str, Any] = {"page": page, "size": size}
     if type: payload["type"] = type
     if isFavorite is not None: payload["isFavorite"] = isFavorite
     if isMotion is not None: payload["isMotion"] = isMotion
     if isOffline is not None: payload["isOffline"] = isOffline
     if isNotInAlbum is not None: payload["isNotInAlbum"] = isNotInAlbum
-    if takenAfter: payload["takenAfter"] = takenAfter
-    if takenBefore: payload["takenBefore"] = takenBefore
+    if takenAfter: payload["takenAfter"] = _normalize_datetime(takenAfter)
+    if takenBefore: payload["takenBefore"] = _normalize_datetime(takenBefore)
     if originalFileName: payload["originalFileName"] = originalFileName
     if city: payload["city"] = city
     if state: payload["state"] = state
@@ -1007,7 +1050,6 @@ async def _list_asset_widget(
     tags={"basic", "immich"}, annotations=ToolAnnotations(title="List All Photos", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def list_all_photos(
-    ctx: Context,
     page: int = 1,
     size: int = 100,
     include_all_fields: bool = False,
@@ -1031,6 +1073,7 @@ async def list_all_photos(
     withExif: bool = False,
     withPeople: bool = False,
     withStacked: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List all photos. Returns thumbnails, file metadata, playback URLs, and owner info for each asset.
 
@@ -1074,7 +1117,6 @@ async def list_all_photos(
     tags={"basic", "immich"}, annotations=ToolAnnotations(title="List All Videos", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def list_all_videos(
-    ctx: Context,
     page: int = 1,
     size: int = 100,
     include_all_fields: bool = False,
@@ -1098,6 +1140,7 @@ async def list_all_videos(
     withExif: bool = False,
     withPeople: bool = False,
     withStacked: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List all videos. Returns thumbnails, file metadata, playback URLs, and owner info for each asset.
 
@@ -1138,10 +1181,9 @@ async def list_all_videos(
 
 
 @mcp.tool(
-    tags={"basic", "immich"}, annotations=ToolAnnotations(title="List All Other Assets", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
+    tags={"basic", "immich"}, annotations=ToolAnnotations(title="List All Other", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def list_all_other(
-    ctx: Context,
     page: int = 1,
     size: int = 100,
     include_all_fields: bool = False,
@@ -1165,6 +1207,7 @@ async def list_all_other(
     withExif: bool = False,
     withPeople: bool = False,
     withStacked: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List all other assets. Returns thumbnails, file metadata, playback URLs, and owner info for each asset.
 
@@ -1209,10 +1252,10 @@ async def list_all_other(
 )
 async def list_assets_by_tag(
     tagId: str,
-    ctx: Context,
     page: int = 1,
     size: int = 100,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get all assets that have a specific tag.
 
@@ -1222,6 +1265,7 @@ async def list_assets_by_tag(
         size: Number of results per page. Defaults to 100.
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
+    _validate_pagination(page, size)
     return await get_client().get_assets_by_tag(
         tagId, get_user_token(), page=page, size=size,
         include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False,
@@ -1232,10 +1276,10 @@ async def list_assets_by_tag(
 )
 async def list_assets_by_album(
     albumId: str,
-    ctx: Context,
     page: int = 1,
     size: int = 100,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get all assets in an album.
 
@@ -1245,6 +1289,7 @@ async def list_assets_by_album(
         size: Number of results per page. Defaults to 100.
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
+    _validate_pagination(page, size)
     return await get_client().get_album_assets(
         albumId, get_user_token(), page=page, size=size,
         include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False,
@@ -1255,8 +1300,8 @@ async def list_assets_by_album(
 )
 async def list_assets_by_memory(
     memoryId: str,
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get all assets in a memory.
 
@@ -1278,11 +1323,11 @@ async def upload_asset(
     deviceId: str,
     fileCreatedAt: str,
     fileModifiedAt: str,
-    ctx: Context,
     filename: str = "",
     duration: Optional[int] = None,
     isFavorite: Optional[bool] = None,
     visibility: Optional[str] = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Upload an asset from base64-encoded data.
 
@@ -1298,7 +1343,8 @@ async def upload_asset(
         visibility: Asset visibility: archive, timeline, hidden, or locked.
     """
     return await get_client().upload_asset(
-        base64_data, deviceAssetId, deviceId, fileCreatedAt, fileModifiedAt, get_user_token(),
+        base64_data, deviceAssetId, deviceId,
+        _normalize_datetime(fileCreatedAt), _normalize_datetime(fileModifiedAt), get_user_token(),
         filename=filename, duration=duration,
         is_favorite=isFavorite, visibility=visibility, include_all_fields=ALLOW_ALL_AGGREGATE,
     )
@@ -1311,8 +1357,8 @@ async def upload_asset(
     tags={"basic", "immich"}, annotations=ToolAnnotations(title="List All Albums", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def list_all_albums(
-ctx: Context,
-include_all_fields: bool = False,
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List all albums.
 
@@ -1329,9 +1375,9 @@ include_all_fields: bool = False,
     tags={"basic", "immich"}, annotations=ToolAnnotations(title="Get Album By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_album_by_id(
-id: str,
-ctx: Context,
-include_all_fields: bool = False,
+    id: str,
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get a single album by ID.
 
@@ -1347,11 +1393,11 @@ include_all_fields: bool = False,
     tags={"basic", "immich"}, annotations=ToolAnnotations(title="Create Album", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 )
 async def create_album(
-albumName: str,
-ctx: Context,
-description: str = "",
-albumUsers: list[str] = [],
-assetIds: list[str] = [],
+    albumName: str,
+    description: str = "",
+    albumUsers: list[str] = [],
+    assetIds: list[str] = [],
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Create a new album.
 
@@ -1374,13 +1420,13 @@ assetIds: list[str] = [],
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Update Album", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def update_album(
-id: str,
-ctx: Context,
-albumName: Optional[str] = None,
-description: Optional[str] = None,
-albumThumbnailAssetId: Optional[str] = None,
-isActivityEnabled: Optional[bool] = None,
-order: Optional[str] = None,
+    id: str,
+    albumName: Optional[str] = None,
+    description: Optional[str] = None,
+    albumThumbnailAssetId: Optional[str] = None,
+    isActivityEnabled: Optional[bool] = None,
+    order: Optional[str] = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update an album.
 
@@ -1402,11 +1448,11 @@ order: Optional[str] = None,
     )
 
 @mcp.tool(
-    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Delete Album By Id", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Delete Album By Id", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
 async def delete_album_by_id(
     id: str,
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Delete an album by ID.
 
@@ -1421,7 +1467,7 @@ async def delete_album_by_id(
 async def add_assets_to_album(
     id: str,
     assetIds: list[str],
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Add assets to an album.
 
@@ -1434,12 +1480,12 @@ async def add_assets_to_album(
     return {"items": data} if isinstance(data, list) else data
 
 @mcp.tool(
-    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Remove Assets From Album", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Remove Assets From Album", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
 async def remove_assets_from_album(
     id: str,
     assetIds: list[str],
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Remove assets from an album.
 
@@ -1457,7 +1503,7 @@ async def remove_assets_from_album(
 async def share_album_with_users(
     id: str,
     albumUsers: list[str],
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Share an album with other users.
 
@@ -1470,12 +1516,12 @@ async def share_album_with_users(
     return await get_client().add_users_to_album(id, payload, get_user_token(), include_all_fields=ALLOW_ALL_AGGREGATE)
 
 @mcp.tool(
-    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Remove User From Album", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Remove User From Album", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
 async def remove_user_from_album(
     id: str,
     userId: str,
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Remove a user from an album.
 
@@ -1489,8 +1535,8 @@ async def remove_user_from_album(
     tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Get Album Statistics", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_album_statistics(
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get album statistics.
 
@@ -1504,8 +1550,8 @@ async def get_album_statistics(
 )
 async def list_album_map_markers(
     id: str,
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get map markers for an album.
 
@@ -1524,8 +1570,8 @@ async def list_album_map_markers(
     tags={"basic", "immich"}, annotations=ToolAnnotations(title="List All Tags", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def list_all_tags(
-ctx: Context,
-include_all_fields: bool = False,
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List all tags.
 
@@ -1542,9 +1588,9 @@ include_all_fields: bool = False,
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Get Tag By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_tag_by_id(
-id: str,
-ctx: Context,
-include_all_fields: bool = False,
+    id: str,
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get a single tag by ID.
 
@@ -1560,10 +1606,10 @@ include_all_fields: bool = False,
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Create Tag", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 )
 async def create_tag(
-name: str,
-ctx: Context,
-color: str = "",
-parentId: str = "",
+    name: str,
+    color: str = "",
+    parentId: str = "",
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Create a new tag.
 
@@ -1583,9 +1629,9 @@ parentId: str = "",
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Update Tag", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def update_tag(
-id: str,
-ctx: Context,
-color: Optional[str] = None,
+    id: str,
+    color: Optional[str] = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update a tag.
 
@@ -1599,11 +1645,11 @@ color: Optional[str] = None,
     )
 
 @mcp.tool(
-    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Delete Tag By Id", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Delete Tag By Id", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
 async def delete_tag_by_id(
     id: str,
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Delete a tag by ID.
 
@@ -1617,7 +1663,7 @@ async def delete_tag_by_id(
 )
 async def upsert_tags(
     tags: list[str],
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Upsert tags by name.
 
@@ -1634,7 +1680,7 @@ async def upsert_tags(
 async def tag_assets(
     assetIds: list[str],
     tagIds: list[str],
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Tag assets with specified tags.
 
@@ -1651,7 +1697,7 @@ async def tag_assets(
 async def tag_assets_by_tag(
     id: str,
     assetIds: list[str],
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Tag assets with a specific tag.
 
@@ -1664,12 +1710,12 @@ async def tag_assets_by_tag(
     return {"items": data} if isinstance(data, list) else data
 
 @mcp.tool(
-    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Untag Assets", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Untag Assets", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
 )
 async def untag_assets(
     id: str,
     assetIds: list[str],
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Remove a tag from assets.
 
@@ -1689,8 +1735,8 @@ async def untag_assets(
     tags={"basic", "immich"}, annotations=ToolAnnotations(title="List All People", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def list_all_people(
-ctx: Context,
-include_all_fields: bool = False,
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List all people.
 
@@ -1707,9 +1753,9 @@ include_all_fields: bool = False,
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Get Person By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_person_by_id(
-id: str,
-ctx: Context,
-include_all_fields: bool = False,
+    id: str,
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get a single person by ID.
 
@@ -1725,24 +1771,24 @@ include_all_fields: bool = False,
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Create Person", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 )
 async def create_person(
-ctx: Context,
-name: str = "",
-birthDate: str = "",
-color: str = "",
-isFavorite: bool = False,
-isHidden: bool = False,
+    name: str,
+    birthDate: str = "",
+    color: str = "",
+    isFavorite: bool = False,
+    isHidden: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Create a new person.
 
     Args:
         name: Person name.
-        birthDate: Person date of birth. ISO 8601 format (2026-06-22T15:00:00-04:00).
+        birthDate: Person date of birth. ISO 8601 date format (2026-06-22).
         color: Person color in hex format (e.g. #FF0000).
         isFavorite: True to mark as favorite.
         isHidden: True to hide person from People view.
     """
     params = CreatePersonParam(
-        name=name, birthDate=birthDate, color=color,
+        name=name, birthDate=_normalize_date(birthDate), color=color,
         isFavorite=isFavorite, isHidden=isHidden,
     )
     payload = params.model_dump(exclude_unset=True, exclude_none=True)
@@ -1755,28 +1801,28 @@ isHidden: bool = False,
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Update Person", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def update_person(
-id: str,
-ctx: Context,
-name: Optional[str] = None,
-birthDate: Optional[str] = None,
-color: Optional[str] = None,
-isFavorite: Optional[bool] = None,
-isHidden: Optional[bool] = None,
-featureFaceAssetId: Optional[str] = None,
+    id: str,
+    name: Optional[str] = None,
+    birthDate: Optional[str] = None,
+    color: Optional[str] = None,
+    isFavorite: Optional[bool] = None,
+    isHidden: Optional[bool] = None,
+    featureFaceAssetId: Optional[str] = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update a person.
 
     Args:
         id: The unique ID of the person.
         name: Person name.
-        birthDate: Person date of birth. ISO 8601 format (2026-06-22T15:00:00-04:00).
+        birthDate: Person date of birth. ISO 8601 date format (2026-06-22).
         color: Person color in hex format (e.g. #FF0000).
         isFavorite: True to mark as favorite.
         isHidden: True to hide person from People view.
         featureFaceAssetId: Asset ID used for feature face thumbnail.
     """
     params = UpdatePersonParam(
-        name=name, birthDate=birthDate, color=color,
+        name=name, birthDate=_normalize_date(birthDate) if birthDate is not None else None, color=color,
         isFavorite=isFavorite, isHidden=isHidden,
         featureFaceAssetId=featureFaceAssetId,
     )
@@ -1785,11 +1831,11 @@ featureFaceAssetId: Optional[str] = None,
     )
 
 @mcp.tool(
-    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Delete Person By Id", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Delete Person By Id", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
 async def delete_person_by_id(
     id: str,
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Delete a person by ID.
 
@@ -1799,12 +1845,12 @@ async def delete_person_by_id(
     return await get_client().delete_person_by_id(id, get_user_token())
 
 @mcp.tool(
-    tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Merge People", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
+    tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Merge People", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
 async def merge_people(
     id: str,
     mergeIds: list[str],
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Merge people into a single person.
 
@@ -1821,8 +1867,8 @@ async def merge_people(
 )
 async def get_person_statistics(
     id: str,
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get statistics for a person.
 
@@ -1837,7 +1883,7 @@ async def get_person_statistics(
 )
 async def get_person_thumbnail_url(
     id: str,
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get the URL for a person's thumbnail image.
 
@@ -1852,8 +1898,8 @@ async def get_person_thumbnail_url(
 )
 async def list_faces_by_asset(
     id: str,
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get faces detected in an asset.
 
@@ -1876,8 +1922,7 @@ async def create_face(
     height: int,
     imageWidth: int,
     imageHeight: int,
-    ctx: Context,
-    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Create a face annotation on an asset.
 
@@ -1890,14 +1935,13 @@ async def create_face(
         height: Height of the face bounding box.
         imageWidth: Full width of the source image.
         imageHeight: Full height of the source image.
-        include_all_fields: Default False (common fields only). Set True for all fields.
     """
     payload = {
         "assetId": assetId, "personId": personId,
         "x": x, "y": y, "width": width, "height": height,
         "imageWidth": imageWidth, "imageHeight": imageHeight,
     }
-    data = await get_client().create_face(payload, get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    data = await get_client().create_face(payload, get_user_token(), include_all_fields=ALLOW_ALL_AGGREGATE)
     return {"results": data} if isinstance(data, list) else data
 
 @mcp.tool(
@@ -1906,7 +1950,7 @@ async def create_face(
 async def reassign_face(
     assetId: str,
     personId: str,
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Reassign faces of an asset to a different person.
 
@@ -1919,12 +1963,12 @@ async def reassign_face(
     return {"results": data} if isinstance(data, list) else data
 
 @mcp.tool(
-    tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Delete Face", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Delete Face", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
 async def delete_face(
     id: str,
-    ctx: Context,
     force: bool = True,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Delete a face.
 
@@ -1943,8 +1987,8 @@ async def delete_face(
     tags={"advanced", "immich"}, annotations=ToolAnnotations(title="List All Libraries", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def list_all_libraries(
-ctx: Context,
-include_all_fields: bool = False,
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List all libraries.
 
@@ -1961,9 +2005,9 @@ include_all_fields: bool = False,
     tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Get Library By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_library_by_id(
-id: str,
-ctx: Context,
-include_all_fields: bool = False,
+    id: str,
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get a single library by ID.
 
@@ -1979,11 +2023,11 @@ include_all_fields: bool = False,
     tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Create Library", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 )
 async def create_library(
-ownerId: str,
-ctx: Context,
-name: str = "",
-importPaths: list[str] = [],
-exclusionPatterns: list[str] = [],
+    ownerId: str,
+    name: str = "",
+    importPaths: list[str] = [],
+    exclusionPatterns: list[str] = [],
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Create a new library.
 
@@ -2005,11 +2049,11 @@ exclusionPatterns: list[str] = [],
     tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Update Library", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def update_library(
-id: str,
-ctx: Context,
-name: Optional[str] = None,
-importPaths: Optional[list[str]] = None,
-exclusionPatterns: Optional[list[str]] = None,
+    id: str,
+    name: Optional[str] = None,
+    importPaths: Optional[list[str]] = None,
+    exclusionPatterns: Optional[list[str]] = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update a library.
 
@@ -2028,11 +2072,11 @@ exclusionPatterns: Optional[list[str]] = None,
     return await get_client().update_library(id, payload, get_user_token(), include_all_fields=ALLOW_ALL_AGGREGATE)
 
 @mcp.tool(
-    tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Delete Library By Id", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Delete Library By Id", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
 async def delete_library_by_id(
     id: str,
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Delete a library by ID.
 
@@ -2046,7 +2090,7 @@ async def delete_library_by_id(
 )
 async def run_job(
     jobId: str,
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Run a background job once (e.g. duplicateDetection).
 
@@ -2060,7 +2104,7 @@ async def run_job(
 )
 async def scan_library(
     id: str,
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Scan a library for new files.
 
@@ -2074,8 +2118,8 @@ async def scan_library(
 )
 async def get_library_statistics(
     id: str,
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get statistics for a library.
 
@@ -2093,8 +2137,8 @@ async def get_library_statistics(
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="List All Memories", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def list_all_memories(
-ctx: Context,
-include_all_fields: bool = False,
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List all memories.
 
@@ -2111,9 +2155,9 @@ include_all_fields: bool = False,
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Get Memory By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_memory_by_id(
-id: str,
-ctx: Context,
-include_all_fields: bool = False,
+    id: str,
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get a single memory by ID.
 
@@ -2129,14 +2173,14 @@ include_all_fields: bool = False,
     tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Create Memory", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 )
 async def create_memory(
-memoryAt: str,
-year: int,
-ctx: Context,
-assetIds: list[str] = [],
-isSaved: bool = False,
-hideAt: str = "",
-showAt: str = "",
-seenAt: str = "",
+    memoryAt: str,
+    year: int,
+    assetIds: list[str] = [],
+    isSaved: bool = False,
+    hideAt: str = "",
+    showAt: str = "",
+    seenAt: str = "",
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Create a new memory.
 
@@ -2170,11 +2214,11 @@ seenAt: str = "",
     tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Update Memory", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def update_memory(
-id: str,
-ctx: Context,
-isSaved: Optional[bool] = None,
-memoryAt: Optional[str] = None,
-seenAt: Optional[str] = None,
+    id: str,
+    isSaved: Optional[bool] = None,
+    memoryAt: Optional[str] = None,
+    seenAt: Optional[str] = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update a memory.
 
@@ -2184,17 +2228,21 @@ seenAt: Optional[str] = None,
         memoryAt: Memory date. ISO 8601 format (2026-06-22T15:00:00-04:00).
         seenAt: Date when memory was seen. ISO 8601 format (2026-06-22T15:00:00-04:00).
     """
-    params = UpdateMemoryParam(isSaved=isSaved, memoryAt=memoryAt, seenAt=seenAt)
+    params = UpdateMemoryParam(
+        isSaved=isSaved,
+        memoryAt=_normalize_datetime(memoryAt) if memoryAt is not None else None,
+        seenAt=_normalize_datetime(seenAt) if seenAt is not None else None,
+    )
     return await get_client().update_memory(
         id, params.model_dump(exclude_unset=True, exclude_none=True), get_user_token(), include_all_fields=ALLOW_ALL_AGGREGATE
     )
 
 @mcp.tool(
-    tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Delete Memory By Id", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Delete Memory By Id", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
 async def delete_memory_by_id(
     id: str,
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Delete a memory by ID.
 
@@ -2209,7 +2257,7 @@ async def delete_memory_by_id(
 async def add_assets_to_memory(
     id: str,
     assetIds: list[str],
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Add assets to a memory.
 
@@ -2222,12 +2270,12 @@ async def add_assets_to_memory(
     return {"items": data} if isinstance(data, list) else data
 
 @mcp.tool(
-    tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Remove Assets From Memory", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
+    tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Remove Assets From Memory", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
 async def remove_assets_from_memory(
     id: str,
     assetIds: list[str],
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Remove assets from a memory.
 
@@ -2243,8 +2291,8 @@ async def remove_assets_from_memory(
     tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Get Memory Statistics", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_memory_statistics(
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get memory statistics.
 
@@ -2261,8 +2309,8 @@ async def get_memory_statistics(
     tags={"advanced", "immich"}, annotations=ToolAnnotations(title="List All Stacks", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def list_all_stacks(
-ctx: Context,
-include_all_fields: bool = False,
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List all stacks.
 
@@ -2279,9 +2327,9 @@ include_all_fields: bool = False,
     tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Get Stack By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_stack_by_id(
-id: str,
-ctx: Context,
-include_all_fields: bool = False,
+    id: str,
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get a single stack by ID.
 
@@ -2298,7 +2346,7 @@ include_all_fields: bool = False,
 )
 async def create_stack(
     assetIds: list[str],
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Create a stack from assets (minimum 2 assets).
 
@@ -2312,9 +2360,9 @@ async def create_stack(
     tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Update Stack", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def update_stack(
-id: str,
-ctx: Context,
-primaryAssetId: Optional[str] = None,
+    id: str,
+    primaryAssetId: Optional[str] = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update a stack.
 
@@ -2328,11 +2376,11 @@ primaryAssetId: Optional[str] = None,
     )
 
 @mcp.tool(
-    tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Delete Stack By Id", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Delete Stack By Id", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
 async def delete_stack_by_id(
     id: str,
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Delete a stack by ID.
 
@@ -2342,12 +2390,12 @@ async def delete_stack_by_id(
     return await get_client().delete_stack_by_id(id, get_user_token())
 
 @mcp.tool(
-    tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Remove Asset From Stack", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
+    tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Remove Asset From Stack", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
 async def remove_asset_from_stack(
     id: str,
     assetId: str,
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Remove an asset from a stack.
 
@@ -2365,8 +2413,8 @@ async def remove_asset_from_stack(
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="List All Shared Links", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def list_all_shared_links(
-ctx: Context,
-include_all_fields: bool = False,
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List all shared links.
 
@@ -2383,9 +2431,9 @@ include_all_fields: bool = False,
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Get Shared Link By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_shared_link_by_id(
-id: str,
-ctx: Context,
-include_all_fields: bool = False,
+    id: str,
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get a single shared link by ID.
 
@@ -2401,17 +2449,17 @@ include_all_fields: bool = False,
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Create Shared Link", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 )
 async def create_shared_link(
-type: str,
-ctx: Context,
+    type: str,
     assetIds: list[str] = [],
     albumId: str = "",
-description: str = "",
-expiresAt: str = "",
-password: str = "",
-allowDownload: bool = True,
-allowUpload: bool = False,
-showMetadata: bool = True,
-slug: str = "",
+    description: str = "",
+    expiresAt: str = "",
+    password: str = "",
+    allowDownload: bool = True,
+    allowUpload: bool = False,
+    showMetadata: bool = True,
+    slug: str = "",
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Create a new shared link.
 
@@ -2428,7 +2476,8 @@ slug: str = "",
         slug: Custom URL slug.
     """
     params = CreateSharedLinkParam(
-        type=type, description=description, expiresAt=expiresAt,
+        type=type, description=description,
+        expiresAt=_normalize_datetime(expiresAt) if expiresAt else "",
         password=password, allowDownload=allowDownload,
         allowUpload=allowUpload, showMetadata=showMetadata, slug=slug,
     )
@@ -2444,15 +2493,15 @@ slug: str = "",
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Update Shared Link", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def update_shared_link(
-id: str,
-ctx: Context,
-description: Optional[str] = None,
-expiresAt: Optional[str] = None,
-password: Optional[str] = None,
-allowDownload: Optional[bool] = None,
-allowUpload: Optional[bool] = None,
-showMetadata: Optional[bool] = None,
-slug: Optional[str] = None,
+    id: str,
+    description: Optional[str] = None,
+    expiresAt: Optional[str] = None,
+    password: Optional[str] = None,
+    allowDownload: Optional[bool] = None,
+    allowUpload: Optional[bool] = None,
+    showMetadata: Optional[bool] = None,
+    slug: Optional[str] = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update a shared link.
 
@@ -2467,7 +2516,9 @@ slug: Optional[str] = None,
         slug: Custom URL slug.
     """
     params = UpdateSharedLinkParam(
-        description=description, expiresAt=expiresAt, password=password,
+        description=description,
+        expiresAt=_normalize_datetime(expiresAt) if expiresAt is not None else None,
+        password=password,
         allowDownload=allowDownload, allowUpload=allowUpload,
         showMetadata=showMetadata, slug=slug,
     )
@@ -2476,11 +2527,11 @@ slug: Optional[str] = None,
     )
 
 @mcp.tool(
-    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Delete Shared Link By Id", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Delete Shared Link By Id", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
 async def delete_shared_link_by_id(
     id: str,
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Delete a shared link by ID.
 
@@ -2495,7 +2546,7 @@ async def delete_shared_link_by_id(
 async def add_assets_to_shared_link(
     id: str,
     assetIds: list[str],
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Add assets to a shared link.
 
@@ -2508,12 +2559,12 @@ async def add_assets_to_shared_link(
     return {"items": data} if isinstance(data, list) else data
 
 @mcp.tool(
-    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Remove Assets From Shared Link", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Remove Assets From Shared Link", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
 async def remove_assets_from_shared_link(
     id: str,
     assetIds: list[str],
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Remove assets from a shared link.
 
@@ -2533,12 +2584,12 @@ async def remove_assets_from_shared_link(
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="List All Activities", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def list_all_activities(
-ctx: Context,
-albumId: str = "",
-assetId: str = "",
-type: str = "",
-level: str = "",
-include_all_fields: bool = False,
+    albumId: str = "",
+    assetId: str = "",
+    type: str = "",
+    level: str = "",
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List activities.
 
@@ -2569,10 +2620,10 @@ include_all_fields: bool = False,
     tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Get Activity Statistics", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_activity_statistics(
-albumId: str,
-ctx: Context,
-assetId: str = "",
-include_all_fields: bool = False,
+    albumId: str,
+    assetId: str = "",
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get activity statistics for an album.
 
@@ -2590,11 +2641,11 @@ include_all_fields: bool = False,
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Create Activity", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 )
 async def create_activity(
-albumId: str,
-type: str,
-ctx: Context,
-assetId: str = "",
-comment: str = "",
+    albumId: str,
+    type: str,
+    assetId: str = "",
+    comment: str = "",
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Create an activity (like or comment).
 
@@ -2612,11 +2663,11 @@ comment: str = "",
     return await get_client().create_activity(payload, get_user_token(), include_all_fields=ALLOW_ALL_AGGREGATE)
 
 @mcp.tool(
-    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Delete Activity By Id", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Delete Activity By Id", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
 async def delete_activity_by_id(
     id: str,
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Delete an activity by ID.
 
@@ -2633,9 +2684,9 @@ async def delete_activity_by_id(
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="List All Partners", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def list_all_partners(
-ctx: Context,
-direction: str = "",
-include_all_fields: bool = False,
+    direction: str = "",
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List partners.
 
@@ -2658,7 +2709,7 @@ include_all_fields: bool = False,
 )
 async def create_partner(
     sharedWithId: str,
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Add a partner to share libraries.
 
@@ -2676,7 +2727,7 @@ async def create_partner(
 async def update_partner(
     id: str,
     inTimeline: bool,
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update a partner's timeline visibility.
 
@@ -2690,11 +2741,11 @@ async def update_partner(
     )
 
 @mcp.tool(
-    tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Delete Partner By Id", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Delete Partner By Id", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
 async def delete_partner_by_id(
     id: str,
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Remove a partner.
 
@@ -2711,23 +2762,22 @@ async def delete_partner_by_id(
     tags={"basic", "immich"}, annotations=ToolAnnotations(title="Search Metadata", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def search_metadata(
-ctx: Context,
-page: int = 1,
-size: int = 50,
-query: Optional[str] = None,
-type: Optional[str] = None,
-isFavorite: Optional[bool] = None,
-isMotion: Optional[bool] = None,
-isOffline: Optional[bool] = None,
-isNotInAlbum: Optional[bool] = None,
-takenAfter: Optional[str] = None,
-takenBefore: Optional[str] = None,
-originalFileName: Optional[str] = None,
-city: Optional[str] = None,
-state: Optional[str] = None,
-country: Optional[str] = None,
-make: Optional[str] = None,
-model: Optional[str] = None,
+    page: int = 1,
+    size: int = 50,
+    query: Optional[str] = None,
+    type: Optional[str] = None,
+    isFavorite: Optional[bool] = None,
+    isMotion: Optional[bool] = None,
+    isOffline: Optional[bool] = None,
+    isNotInAlbum: Optional[bool] = None,
+    takenAfter: Optional[str] = None,
+    takenBefore: Optional[str] = None,
+    originalFileName: Optional[str] = None,
+    city: Optional[str] = None,
+    state: Optional[str] = None,
+    country: Optional[str] = None,
+    make: Optional[str] = None,
+    model: Optional[str] = None,
     personIds: list[str] = [],
     tagIds: list[str] = [],
     albumIds: list[str] = [],
@@ -2737,6 +2787,7 @@ model: Optional[str] = None,
     withPeople: bool = False,
     withStacked: bool = False,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Search assets by metadata fields.
 
@@ -2767,6 +2818,7 @@ model: Optional[str] = None,
         withStacked: Include stacked assets.
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
+    _validate_pagination(page, size)
     payload = {"page": page, "size": size}
     if query: payload["query"] = query
     if type: payload["type"] = type
@@ -2790,28 +2842,28 @@ model: Optional[str] = None,
     if withExif: payload["withExif"] = True
     if withPeople: payload["withPeople"] = True
     if withStacked: payload["withStacked"] = True
-    return await get_client().search_metadata(payload, get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    return await get_client().search_metadata(payload, get_user_token(), include_all_fields=include_all_fields)
 
 @mcp.tool(
     tags={"basic", "immich"}, annotations=ToolAnnotations(title="Search Smart", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def search_smart(
-query: str,
-ctx: Context,
-page: int = 1,
-size: int = 50,
-include_all_fields: bool = False,
-type: Optional[str] = None,
-isFavorite: Optional[bool] = None,
-city: Optional[str] = None,
-state: Optional[str] = None,
-country: Optional[str] = None,
-make: Optional[str] = None,
-model: Optional[str] = None,
+    query: str,
+    page: int = 1,
+    size: int = 50,
+    include_all_fields: bool = False,
+    type: Optional[str] = None,
+    isFavorite: Optional[bool] = None,
+    city: Optional[str] = None,
+    state: Optional[str] = None,
+    country: Optional[str] = None,
+    make: Optional[str] = None,
+    model: Optional[str] = None,
     personIds: list[str] = [],
     tagIds: list[str] = [],
     albumIds: list[str] = [],
     libraryId: Optional[str] = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Search assets using natural language (CLIP-based smart search).
 
@@ -2832,6 +2884,7 @@ model: Optional[str] = None,
         albumIds: List of album IDs.
         libraryId: Library ID.
     """
+    _validate_pagination(page, size)
     payload = {"query": query, "page": page, "size": size}
     if type: payload["type"] = type
     if isFavorite is not None: payload["isFavorite"] = isFavorite
@@ -2844,7 +2897,7 @@ model: Optional[str] = None,
     if tagIds: payload["tagIds"] = tagIds
     if albumIds: payload["albumIds"] = albumIds
     if libraryId: payload["libraryId"] = libraryId
-    return await get_client().search_smart(payload, get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    return await get_client().search_smart(payload, get_user_token(), include_all_fields=include_all_fields)
 
 @mcp.tool(
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Search Suggestions", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
@@ -2852,8 +2905,8 @@ model: Optional[str] = None,
 async def search_suggestions(
     type: str,
     query: str,
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get search suggestions.
 
@@ -2863,44 +2916,43 @@ async def search_suggestions(
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     params = {"type": type, "query": query}
-    result = await get_client().search_suggestions(params, get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    result = await get_client().search_suggestions(params, get_user_token(), include_all_fields=include_all_fields)
     return {"results": result} if isinstance(result, list) else result
 
 @mcp.tool(
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Search Explore", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def search_explore(
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get explore data grouped by city.
 
     Args:
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
-    result = await get_client().search_explore(get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    result = await get_client().search_explore(get_user_token(), include_all_fields=include_all_fields)
     return {"results": result} if isinstance(result, list) else result
 
 @mcp.tool(
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Search Cities", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def search_cities(
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get assets grouped by city.
 
     Args:
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
-    result = await get_client().search_cities(get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    result = await get_client().search_cities(get_user_token(), include_all_fields=include_all_fields)
     return {"results": result} if isinstance(result, list) else result
 
 @mcp.tool(
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Search Random", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def search_random(
-    ctx: Context,
     size: int = 100,
     include_all_fields: bool = False,
     type: Optional[str] = None,
@@ -2916,6 +2968,7 @@ async def search_random(
     country: Optional[str] = None,
     make: Optional[str] = None,
     model: Optional[str] = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get a random selection of assets.
 
@@ -2936,6 +2989,7 @@ async def search_random(
         make: Filter by camera make (e.g. Canon, Apple).
         model: Filter by camera model (e.g. EOS R5, iPhone 15).
     """
+    _validate_pagination(1, size)
     payload: dict[str, Any] = {"size": size}
     if type: payload["type"] = type
     if isFavorite is not None: payload["isFavorite"] = isFavorite
@@ -2950,17 +3004,17 @@ async def search_random(
     if country: payload["country"] = country
     if make: payload["make"] = make
     if model: payload["model"] = model
-    data = await get_client().search_random(payload, get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    data = await get_client().search_random(payload, get_user_token(), include_all_fields=include_all_fields)
     return {"results": data} if isinstance(data, list) else data
 
 @mcp.tool(
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Search Person", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def search_person(
-    ctx: Context,
     name: str,
     withHidden: bool = False,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Search for people by name.
 
@@ -2970,16 +3024,16 @@ async def search_person(
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     params = {"name": name, "withHidden": withHidden}
-    result = await get_client().search_person(params, get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    result = await get_client().search_person(params, get_user_token(), include_all_fields=include_all_fields)
     return {"results": result} if isinstance(result, list) else result
 
 @mcp.tool(
     tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Search Places", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def search_places(
-    ctx: Context,
     name: str,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Search for places by name.
 
@@ -2988,20 +3042,20 @@ async def search_places(
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     params = {"name": name}
-    result = await get_client().search_places(params, get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    result = await get_client().search_places(params, get_user_token(), include_all_fields=include_all_fields)
     return {"results": result} if isinstance(result, list) else result
 
 @mcp.tool(
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="List Assets By People", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def list_assets_by_people(
-    ctx: Context,
     personIds: list[str],
     page: int = 1,
     size: int = 100,
     include_all_fields: bool = False,
     type: Optional[str] = None,
     isFavorite: Optional[bool] = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List assets for specific people.
 
@@ -3013,6 +3067,7 @@ async def list_assets_by_people(
         type: IMAGE, VIDEO, AUDIO, or OTHER.
         isFavorite: Filter by favorite status.
     """
+    _validate_pagination(page, size)
     payload: dict[str, Any] = {"page": page, "size": size}
     if personIds:
         payload["personIds"] = personIds
@@ -3030,12 +3085,12 @@ async def list_assets_by_people(
     tags={"basic", "immich"}, annotations=ToolAnnotations(title="List Time Buckets", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def list_time_buckets(
-size: str,
-ctx: Context,
-albumId: str = "",
-personId: str = "",
-userId: str = "",
-include_all_fields: bool = False,
+    size: str,
+    albumId: str = "",
+    personId: str = "",
+    userId: str = "",
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get time buckets for timeline view.
 
@@ -3057,13 +3112,13 @@ include_all_fields: bool = False,
     tags={"basic", "immich"}, annotations=ToolAnnotations(title="List Time Bucket Assets", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def list_time_bucket_assets(
-size: str,
-timeBucket: str,
-ctx: Context,
-albumId: str = "",
-personId: str = "",
-userId: str = "",
-include_all_fields: bool = False,
+    size: str,
+    timeBucket: str,
+    albumId: str = "",
+    personId: str = "",
+    userId: str = "",
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get assets in a specific time bucket.
 
@@ -3086,13 +3141,13 @@ include_all_fields: bool = False,
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="List Map Markers", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def list_map_markers(
-ctx: Context,
-fileCreatedAfter: str = "",
-fileCreatedBefore: str = "",
-albumId: str = "",
-personId: str = "",
-withPartners: bool = False,
-include_all_fields: bool = False,
+    fileCreatedAfter: str = "",
+    fileCreatedBefore: str = "",
+    albumId: str = "",
+    personId: str = "",
+    withPartners: bool = False,
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get map markers for assets with geolocation data.
 
@@ -3105,8 +3160,8 @@ include_all_fields: bool = False,
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     params = {}
-    if fileCreatedAfter: params["fileCreatedAfter"] = fileCreatedAfter
-    if fileCreatedBefore: params["fileCreatedBefore"] = fileCreatedBefore
+    if fileCreatedAfter: params["fileCreatedAfter"] = _normalize_datetime(fileCreatedAfter)
+    if fileCreatedBefore: params["fileCreatedBefore"] = _normalize_datetime(fileCreatedBefore)
     if albumId: params["albumId"] = albumId
     if personId: params["personId"] = personId
     if withPartners: params["withPartners"] = "true"
@@ -3114,13 +3169,13 @@ include_all_fields: bool = False,
     return {"results": result} if isinstance(result, list) else result
 
 @mcp.tool(
-    tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Reverse Geocode", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
+    tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Reverse Geocode", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def reverse_geocode(
     lat: float,
     lon: float,
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Reverse geocode coordinates to a location.
 
@@ -3130,7 +3185,7 @@ async def reverse_geocode(
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     params = {"lat": lat, "lon": lon}
-    result = await get_client().reverse_geocode(params, get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    result = await get_client().reverse_geocode(params, get_user_token(), include_all_fields=include_all_fields)
     return {"results": result} if isinstance(result, list) else result
 
 # =============================================================================
@@ -3141,8 +3196,8 @@ async def reverse_geocode(
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="List All Duplicates", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def list_all_duplicates(
-ctx: Context,
-include_all_fields: bool = False,
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List all duplicate groups.
 
@@ -3156,11 +3211,11 @@ include_all_fields: bool = False,
     return {"items": json_to_toon(data)}
 
 @mcp.tool(
-    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Dismiss Duplicate Group", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Dismiss Duplicate Group", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
 async def dismiss_duplicate_group(
     id: str,
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Dismiss a duplicate group.
 
@@ -3176,14 +3231,18 @@ async def dismiss_duplicate_group(
 @mcp.tool(
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Empty Trash", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
 )
-async def empty_trash(ctx: Context) -> dict[str, Any]:
+async def empty_trash(
+    ctx: Context = None,
+) -> dict[str, Any]:
     """Permanently empty the trash."""
     return await get_client().empty_trash(get_user_token())
 
 @mcp.tool(
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Restore Trash", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
-async def restore_trash(ctx: Context) -> dict[str, Any]:
+async def restore_trash(
+    ctx: Context = None,
+) -> dict[str, Any]:
     """Restore all trashed assets."""
     return await get_client().restore_trash(get_user_token())
 
@@ -3192,7 +3251,7 @@ async def restore_trash(ctx: Context) -> dict[str, Any]:
 )
 async def restore_trash_assets(
     ids: list[str],
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Restore specific trashed assets.
 
@@ -3210,8 +3269,8 @@ async def restore_trash_assets(
     tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Get System Config", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_system_config(
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get the full system configuration.
 
@@ -3224,8 +3283,8 @@ async def get_system_config(
     tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Get System Config Defaults", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_system_config_defaults(
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get system configuration defaults.
 
@@ -3238,15 +3297,15 @@ async def get_system_config_defaults(
     tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Get Storage Template Options", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_storage_template_options(
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get available storage template options.
 
     Args:
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
-    return await get_client().get_storage_template_options(get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    return await get_client().get_storage_template_options(get_user_token(), include_all_fields=include_all_fields)
 
 # =============================================================================
 # User & Account Tools
@@ -3256,8 +3315,8 @@ async def get_storage_template_options(
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="List All Users", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def list_all_users(
-ctx: Context,
-include_all_fields: bool = False,
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """List all users.
 
@@ -3274,9 +3333,9 @@ include_all_fields: bool = False,
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Get User By Id", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_user_by_id(
-id: str,
-ctx: Context,
-include_all_fields: bool = False,
+    id: str,
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get a single user by ID.
 
@@ -3292,8 +3351,8 @@ include_all_fields: bool = False,
     tags={"basic", "immich"}, annotations=ToolAnnotations(title="Get My User Info", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_my_user_info(
-ctx: Context,
-include_all_fields: bool = False,
+    include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get the current authenticated user's info.
 
@@ -3308,11 +3367,11 @@ include_all_fields: bool = False,
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Update My User", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def update_my_user(
-ctx: Context,
-email: Optional[str] = None,
-name: Optional[str] = None,
-password: Optional[str] = None,
-avatarColor: Optional[str] = None,
+    email: Optional[str] = None,
+    name: Optional[str] = None,
+    password: Optional[str] = None,
+    avatarColor: Optional[str] = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update the current user's profile.
 
@@ -3333,8 +3392,8 @@ avatarColor: Optional[str] = None,
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Get My Preferences", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_my_preferences(
-    ctx: Context,
     include_all_fields: bool = False,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get the current user's preferences.
 
@@ -3347,7 +3406,6 @@ async def get_my_preferences(
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Update My Preferences", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def update_my_preferences(
-    ctx: Context,
     albums_defaultAssetOrder: Optional[str] = None,
     avatar_color: Optional[str] = None,
     cast_gCastEnabled: Optional[bool] = None,
@@ -3370,6 +3428,7 @@ async def update_my_preferences(
     sharedLinks_sidebarWeb: Optional[bool] = None,
     tags_enabled: Optional[bool] = None,
     tags_sidebarWeb: Optional[bool] = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Update the current user's preferences.
 
@@ -3452,7 +3511,7 @@ async def update_my_preferences(
         if purchase_showSupportBadge is not None:
             pu["showSupportBadge"] = purchase_showSupportBadge
         if purchase_hideBuyButtonUntil is not None:
-            pu["hideBuyButtonUntil"] = purchase_hideBuyButtonUntil
+            pu["hideBuyButtonUntil"] = _normalize_datetime(purchase_hideBuyButtonUntil)
         payload["purchase"] = pu
     if ratings_enabled is not None:
         payload["ratings"] = {"enabled": ratings_enabled}
@@ -3470,14 +3529,14 @@ async def update_my_preferences(
         if tags_sidebarWeb is not None:
             t["sidebarWeb"] = tags_sidebarWeb
         payload["tags"] = t
-    return await get_client().update_my_preferences(payload, get_user_token())
+    return await get_client().update_my_preferences(payload, get_user_token(), include_all_fields=ALLOW_ALL_AGGREGATE)
 
 @mcp.tool(
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Get User Profile Image Url", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 )
 async def get_user_profile_image_url(
     id: str,
-    ctx: Context
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Get the URL for a user's profile image.
 
@@ -3488,9 +3547,11 @@ async def get_user_profile_image_url(
     return {"url": url}
 
 @mcp.tool(
-    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Delete My Onboarding", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Delete My Onboarding", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
 )
-async def delete_my_onboarding(ctx: Context) -> dict[str, Any]:
+async def delete_my_onboarding(
+    ctx: Context = None,
+) -> dict[str, Any]:
     """Delete the current user's onboarding status."""
     return await get_client().delete_my_onboarding(get_user_token())
 
@@ -3501,9 +3562,9 @@ async def create_user(
     email: str,
     password: str,
     name: str,
-    ctx: Context,
     storageLabel: Optional[str] = None,
     quotaSizeInBytes: Optional[int] = None,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Create a new user (admin only).
 
@@ -3526,11 +3587,11 @@ async def create_user(
     return await get_client().create_user(payload, get_user_token(), include_all_fields=ALLOW_ALL_AGGREGATE)
 
 @mcp.tool(
-    tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Delete User", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Delete User", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
 async def delete_user(
     id: str,
-    ctx: Context,
+    ctx: Context = None,
 ) -> dict[str, Any]:
     """Delete a user by ID (admin only).
 
@@ -3550,14 +3611,30 @@ def main():
         print("Example: export IMMICH_BASE_URL=http://immich-api:80", file=sys.stderr)
         sys.exit(1)
 
+    from urllib.parse import urlparse
+    base_url = os.getenv("IMMICH_BASE_URL", "").strip()
+    if urlparse(base_url).scheme not in ("http", "https") or not urlparse(base_url).netloc:
+        print(f"ERROR: IMMICH_BASE_URL must be an http:// or https:// origin, got {base_url!r}", file=sys.stderr)
+        sys.exit(1)
+    public_url = os.getenv("IMMICH_PUBLIC_URL", "").strip()
+    if public_url and (urlparse(public_url).scheme not in ("http", "https") or not urlparse(public_url).netloc):
+        print(f"ERROR: IMMICH_PUBLIC_URL must be an http:// or https:// origin, got {public_url!r}", file=sys.stderr)
+        sys.exit(1)
+
     port_env = os.getenv("MCP_SERVER_PORT")
     if not port_env:
         print("ERROR: MCP_SERVER_PORT environment variable is required", file=sys.stderr)
         print("Example: export MCP_SERVER_PORT=6042", file=sys.stderr)
         sys.exit(1)
+    try:
+        port = int(port_env)
+        if not (1 <= port <= 65535):
+            raise ValueError("out of range")
+    except ValueError:
+        print(f"ERROR: MCP_SERVER_PORT must be an integer between 1 and 65535, got {port_env!r}", file=sys.stderr)
+        sys.exit(1)
 
     host = "0.0.0.0"
-    port = int(port_env)
     path = "/mcp"
     if IS_STATEFUL:
         app = mcp.http_app(path=path, json_response=True)
