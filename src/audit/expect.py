@@ -69,6 +69,66 @@ def check_keys_subset(default: dict[str, Any], full: dict[str, Any], label: str)
     require(not missing, f"{label}: include_all_fields response is missing default keys {missing}")
 
 
+def check_list_projection(
+    default_items: list[Any],
+    full_items: list[Any],
+    aggregate_flag: bool,
+    label: str,
+) -> None:
+    require(
+        bool(default_items) and bool(full_items),
+        f"{label}: expected at least one item in both default and full responses",
+    )
+    require(
+        all(isinstance(item, dict) for item in default_items)
+        and all(isinstance(item, dict) for item in full_items),
+        f"{label}: expected object items",
+    )
+
+    def keyed(entries: list[Any]) -> dict[str, dict[str, Any]]:
+        if all(entry.get("id") for entry in entries):
+            return {str(entry["id"]): entry for entry in entries}
+        return {str(index): entry for index, entry in enumerate(entries)}
+
+    default_map = keyed(default_items)
+    full_map = keyed(full_items)
+    require(
+        set(default_map) == set(full_map),
+        f"{label}: default and full responses contain different items "
+        f"({len(default_map)} vs {len(full_map)})",
+    )
+
+    expanded = False
+    for item_id, default_item in default_map.items():
+        full_item = full_map[item_id]
+        default_keys = set(default_item)
+        full_keys = set(full_item)
+        require(
+            default_keys <= full_keys,
+            f"{label}: full item is missing default keys {sorted(default_keys - full_keys)}",
+        )
+        if not aggregate_flag:
+            require(
+                default_keys == full_keys,
+                f"{label}: ALLOW_ALL_AGGREGATE=false but include_all_fields=True changed "
+                f"item fields (leaked: {sorted(full_keys - default_keys)})",
+            )
+            for key in default_keys:
+                require(
+                    default_item.get(key) == full_item.get(key),
+                    f"{label}: ALLOW_ALL_AGGREGATE=false but item field {key!r} "
+                    "changed when include_all_fields=True",
+                )
+        elif full_keys - default_keys:
+            expanded = True
+    if aggregate_flag:
+        require(
+            expanded,
+            f"{label}: ALLOW_ALL_AGGREGATE=true but include_all_fields=True did not "
+            "expand any item fields over the default projection",
+        )
+
+
 ISO_DATETIME_RE = re.compile(
     r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$"
 )

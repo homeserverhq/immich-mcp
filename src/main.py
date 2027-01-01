@@ -97,8 +97,8 @@ def _norm_datetime_in_dict(data: dict) -> dict:
 class CreateAlbumParam(BaseModel):
     albumName: str
     description: str = ""
-    albumUsers: str = ""
-    assetIds: str = ""
+    albumUsers: list[str] = []
+    assetIds: list[str] = []
 
 class UpdateAlbumParam(BaseModel):
     albumName: Optional[str] = None
@@ -134,19 +134,19 @@ class UpsertTagsParam(BaseModel):
 class CreateLibraryParam(BaseModel):
     ownerId: str
     name: str = ""
-    importPaths: str = ""
-    exclusionPatterns: str = ""
+    importPaths: list[str] = []
+    exclusionPatterns: list[str] = []
 
 class UpdateLibraryParam(BaseModel):
     name: Optional[str] = None
-    importPaths: Optional[str] = None
-    exclusionPatterns: Optional[str] = None
+    importPaths: Optional[list[str]] = None
+    exclusionPatterns: Optional[list[str]] = None
 
 class CreateMemoryParam(BaseModel):
     type: str
     memoryAt: str
-    data: str
-    assetIds: str = ""
+    data: dict = {}
+    assetIds: list[str] = []
     isSaved: bool = False
     hideAt: str = ""
     showAt: str = ""
@@ -165,7 +165,7 @@ class UpdateStackParam(BaseModel):
 
 class CreateSharedLinkParam(BaseModel):
     type: str
-    assetIds: str = ""
+    assetIds: list[str] = []
     albumId: str = ""
     description: str = ""
     expiresAt: str = ""
@@ -290,9 +290,9 @@ class SearchMetadataParam(BaseModel):
     description: Optional[str] = None
     ocr: Optional[str] = None
     rating: Optional[int] = None
-    personIds: str = ""
-    tagIds: str = ""
-    albumIds: str = ""
+    personIds: list[str] = []
+    tagIds: list[str] = []
+    albumIds: list[str] = []
     libraryId: Optional[str] = None
     order: Optional[str] = None
     withExif: bool = False
@@ -331,9 +331,9 @@ class SmartSearchParam(BaseModel):
     lensModel: Optional[str] = None
     ocr: Optional[str] = None
     rating: Optional[int] = None
-    personIds: str = ""
-    tagIds: str = ""
-    albumIds: str = ""
+    personIds: list[str] = []
+    tagIds: list[str] = []
+    albumIds: list[str] = []
     libraryId: Optional[str] = None
     queryAssetId: Optional[str] = None
     language: Optional[str] = None
@@ -521,7 +521,7 @@ async def list_server_version_history(
     """Get version history.
 
     Args:
-        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
+        include_all_fields: Default False (common fields only). Set True for all fields. On aggregate list calls this is honored only when ALLOW_ALL_AGGREGATE=true; otherwise it is intentionally ignored to bound response size.
     """
     result = await get_client().get_server_version_history(
         get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False
@@ -540,7 +540,7 @@ async def get_server_apk_links(
     Args:
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
-    return await get_client().get_server_apk_links(get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    return await get_client().get_server_apk_links(get_user_token(), include_all_fields=include_all_fields)
 
 # =============================================================================
 # Asset Tools
@@ -608,7 +608,7 @@ async def get_asset_ocr(
         id: The unique ID of the asset.
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
-    data = await get_client().get_asset_ocr(id, get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    data = await get_client().get_asset_ocr(id, get_user_token(), include_all_fields=include_all_fields)
     return {"items": data} if isinstance(data, list) else data
 
 @mcp.tool(
@@ -625,7 +625,7 @@ async def get_asset_metadata(
         id: The unique ID of the asset.
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
-    data = await get_client().get_asset_metadata(id, get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    data = await get_client().get_asset_metadata(id, get_user_token(), include_all_fields=include_all_fields)
     return {"items": data} if isinstance(data, list) else data
 
 @mcp.tool(
@@ -660,7 +660,7 @@ async def get_asset_edits(
         id: The unique ID of the asset.
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
-    return await get_client().get_asset_edits(id, get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    return await get_client().get_asset_edits(id, get_user_token(), include_all_fields=include_all_fields)
 
 @mcp.tool(
     tags={"basic", "immich"}, annotations=ToolAnnotations(title="Get Asset Thumbnail Url", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
@@ -853,7 +853,7 @@ async def bulk_update_assets(
     )
 
 @mcp.tool(
-    tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Copy Asset", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
+    tags={"advanced", "immich"}, annotations=ToolAnnotations(title="Copy Asset", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 )
 async def copy_asset(
     sourceId: str,
@@ -1710,7 +1710,7 @@ async def tag_assets_by_tag(
     return {"items": data} if isinstance(data, list) else data
 
 @mcp.tool(
-    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Untag Assets", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
+    tags={"primary", "immich"}, annotations=ToolAnnotations(title="Untag Assets", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
 )
 async def untag_assets(
     id: str,
@@ -2842,7 +2842,7 @@ async def search_metadata(
     if withExif: payload["withExif"] = True
     if withPeople: payload["withPeople"] = True
     if withStacked: payload["withStacked"] = True
-    return await get_client().search_metadata(payload, get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    return await get_client().search_metadata(payload, get_user_token(), include_all_fields=include_all_fields)
 
 @mcp.tool(
     tags={"basic", "immich"}, annotations=ToolAnnotations(title="Search Smart", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
@@ -2897,7 +2897,7 @@ async def search_smart(
     if tagIds: payload["tagIds"] = tagIds
     if albumIds: payload["albumIds"] = albumIds
     if libraryId: payload["libraryId"] = libraryId
-    return await get_client().search_smart(payload, get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    return await get_client().search_smart(payload, get_user_token(), include_all_fields=include_all_fields)
 
 @mcp.tool(
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Search Suggestions", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
@@ -2916,7 +2916,7 @@ async def search_suggestions(
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     params = {"type": type, "query": query}
-    result = await get_client().search_suggestions(params, get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    result = await get_client().search_suggestions(params, get_user_token(), include_all_fields=include_all_fields)
     return {"results": result} if isinstance(result, list) else result
 
 @mcp.tool(
@@ -2931,7 +2931,7 @@ async def search_explore(
     Args:
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
-    result = await get_client().search_explore(get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    result = await get_client().search_explore(get_user_token(), include_all_fields=include_all_fields)
     return {"results": result} if isinstance(result, list) else result
 
 @mcp.tool(
@@ -2946,7 +2946,7 @@ async def search_cities(
     Args:
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
-    result = await get_client().search_cities(get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    result = await get_client().search_cities(get_user_token(), include_all_fields=include_all_fields)
     return {"results": result} if isinstance(result, list) else result
 
 @mcp.tool(
@@ -3004,7 +3004,7 @@ async def search_random(
     if country: payload["country"] = country
     if make: payload["make"] = make
     if model: payload["model"] = model
-    data = await get_client().search_random(payload, get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    data = await get_client().search_random(payload, get_user_token(), include_all_fields=include_all_fields)
     return {"results": data} if isinstance(data, list) else data
 
 @mcp.tool(
@@ -3024,7 +3024,7 @@ async def search_person(
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     params = {"name": name, "withHidden": withHidden}
-    result = await get_client().search_person(params, get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    result = await get_client().search_person(params, get_user_token(), include_all_fields=include_all_fields)
     return {"results": result} if isinstance(result, list) else result
 
 @mcp.tool(
@@ -3042,7 +3042,7 @@ async def search_places(
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     params = {"name": name}
-    result = await get_client().search_places(params, get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    result = await get_client().search_places(params, get_user_token(), include_all_fields=include_all_fields)
     return {"results": result} if isinstance(result, list) else result
 
 @mcp.tool(
@@ -3185,7 +3185,7 @@ async def reverse_geocode(
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
     params = {"lat": lat, "lon": lon}
-    result = await get_client().reverse_geocode(params, get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    result = await get_client().reverse_geocode(params, get_user_token(), include_all_fields=include_all_fields)
     return {"results": result} if isinstance(result, list) else result
 
 # =============================================================================
@@ -3305,7 +3305,7 @@ async def get_storage_template_options(
     Args:
         include_all_fields: Default False (common fields only). Set True for all fields.
     """
-    return await get_client().get_storage_template_options(get_user_token(), include_all_fields=include_all_fields if ALLOW_ALL_AGGREGATE else False)
+    return await get_client().get_storage_template_options(get_user_token(), include_all_fields=include_all_fields)
 
 # =============================================================================
 # User & Account Tools
@@ -3529,7 +3529,7 @@ async def update_my_preferences(
         if tags_sidebarWeb is not None:
             t["sidebarWeb"] = tags_sidebarWeb
         payload["tags"] = t
-    return await get_client().update_my_preferences(payload, get_user_token())
+    return await get_client().update_my_preferences(payload, get_user_token(), include_all_fields=ALLOW_ALL_AGGREGATE)
 
 @mcp.tool(
     tags={"primary", "immich"}, annotations=ToolAnnotations(title="Get User Profile Image Url", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)

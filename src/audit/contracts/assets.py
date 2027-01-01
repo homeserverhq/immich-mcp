@@ -4,7 +4,15 @@ from __future__ import annotations
 
 import os
 
-from ..expect import as_dict, check_keys_subset, first_id, is_iso_datetime, require
+from ..expect import (
+    as_dict,
+    check_keys_subset,
+    check_list_projection,
+    find_items,
+    first_id,
+    is_iso_datetime,
+    require,
+)
 from ..harness import Scenario, scenario
 from ._helpers import upload_asset
 
@@ -91,21 +99,15 @@ def asset_lists_and_projection(sc: Scenario) -> None:
     require(bool(d_def), "default asset projection empty")
     check_keys_subset(d_def, d_full, "get_asset_by_id")
 
-    list_default = as_dict(sc.call("list assets default", "list_all_assets", {"page": 1, "size": 5}))
-    list_full = as_dict(sc.call("list assets full", "list_all_assets", {"page": 1, "size": 5, "include_all_fields": True}))
-    require(bool(list_default) and bool(list_full), "list_all_assets returned empty response")
-    if os.getenv("ALLOW_ALL_AGGREGATE", "false").lower() not in ("true", "1", "yes"):
-        items_def = list_default.get("assets", {}).get("items", []) if isinstance(list_default.get("assets"), dict) else []
-        items_full = list_full.get("assets", {}).get("items", []) if isinstance(list_full.get("assets"), dict) else []
-        if items_def and items_full:
-            require(set(items_def[0].keys()) == set(items_full[0].keys()),
-                    "ALLOW_ALL_AGGREGATE=false but aggregate list honored include_all_fields=True")
-    else:
-        items_def = list_default.get("assets", {}).get("items", []) if isinstance(list_default.get("assets"), dict) else []
-        items_full = list_full.get("assets", {}).get("items", []) if isinstance(list_full.get("assets"), dict) else []
-        if items_def and items_full:
-            require(set(items_def[0].keys()) <= set(items_full[0].keys()),
-                    "aggregate list full projection missing default keys")
+    list_default_call = sc.call("list assets default", "list_all_assets", {"page": 1, "size": 5})
+    list_full_call = sc.call("list assets full", "list_all_assets", {"page": 1, "size": 5, "include_all_fields": True})
+    flag = os.getenv("ALLOW_ALL_AGGREGATE", "false").lower() in ("true", "1", "yes")
+    check_list_projection(
+        find_items(list_default_call),
+        find_items(list_full_call),
+        flag,
+        "list_all_assets",
+    )
 
     created_iso = d_full.get("fileCreatedAt") or d_full.get("createdAt")
     require(created_iso is None or is_iso_datetime(created_iso),

@@ -66,10 +66,15 @@ The MCP server serves at `http://immich-mcp:80/mcp` (Streamable HTTP).
 
 ## ⚠️ Important Notes
 
-- **📋 `include_all_fields`** — The `include_all_fields` parameter (available
-  on all `get_*` and `list_*` tools) controls whether all available fields
-  are included in responses. Defaults to `False` for performance; set to
-  `True` only when additional fields are needed.
+- **📋 `include_all_fields`** — Available on record GET, list, and
+  domain/search tools that return records; controls whether all available
+  fields are included in responses (defaults to `False`). Single-record GET
+  and domain/search tools pass it through directly; aggregate list tools
+  honor it only when `ALLOW_ALL_AGGREGATE=true`. It is not exposed on
+  create/update/delete tools and is omitted from URL-only/reference tools
+  (`get_asset_exif`, `get_asset_thumbnail_url`, `get_asset_original_url`,
+  `get_asset_video_url`, `get_person_thumbnail_url`,
+  `get_user_profile_image_url`).
 - **🔒 `ALLOW_ALL_AGGREGATE`** — Controls whether aggregate listing tools respect the `include_all_fields` parameter. When set to `false` (default), all aggregate list operations silently return only default fields regardless of the caller's request.
 - **⚡ TOON Compression** — All bulk list responses are automatically
   compressed using TOON to reduce token consumption by 30–60%.

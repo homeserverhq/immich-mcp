@@ -82,7 +82,9 @@ COMMON_FIELDS = {
     "places": {"items"},
     "time_buckets": {"items"},
     "geocode": {"items"},
-    "preferences": {"avatar"},
+    "preferences": {"albums", "avatar", "cast", "download", "emailNotifications",
+                    "folders", "memories", "people", "purchase", "ratings",
+                    "sharedLinks", "tags"},
 }
 
 
@@ -1047,8 +1049,11 @@ class ImmichClient:
             data = _filter_fields(data, COMMON_FIELDS["preferences"])
         return data
 
-    async def update_my_preferences(self, payload: dict, api_key: Optional[str] = None) -> Any:
-        return await self.put("/users/me/preferences", api_key, json=payload)
+    async def update_my_preferences(self, payload: dict, api_key: Optional[str] = None, include_all_fields: bool = False) -> Any:
+        data = await self.put("/users/me/preferences", api_key, json=payload)
+        if not include_all_fields:
+            data = _filter_fields(data, COMMON_FIELDS["preferences"])
+        return data
 
     async def set_my_license(self, payload: dict, api_key: Optional[str] = None) -> Any:
         return await self.put("/users/me/license", api_key, json=payload)

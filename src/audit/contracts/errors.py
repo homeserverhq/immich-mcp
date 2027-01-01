@@ -11,8 +11,24 @@ from ._helpers import upload_asset
 ERROR_TOOLS = [
     "get_asset_by_id", "get_album_by_id", "get_tag_by_id", "get_person_by_id",
     "get_memory_by_id", "get_stack_by_id", "get_shared_link_by_id",
-    "delete_assets",
+    "delete_assets", "delete_my_onboarding", "empty_trash",
 ]
+
+
+def _probe_repeat_idempotent(sc: Scenario, tool: str, args: dict) -> None:
+    first = sc.call(f"{tool} first", tool, args)
+    repeat = sc.run.client.call(tool, args)
+    sc.run.tools_called.add(tool)
+    ok = not first.is_error and not repeat.is_error
+    sc._record(
+        f"repeat {tool} succeeds/no-ops",
+        tool, "PASS" if ok else "FAIL",
+        "" if ok else (
+            f"expected repeat call to succeed/no-op: first_error={first.is_error} "
+            f"repeat_error={repeat.is_error} text={repeat.error[:300]}"
+        ),
+        repeat.elapsed, args,
+    )
 
 
 @scenario("errors", "not_found_and_repeat_delete", tools=ERROR_TOOLS)
@@ -41,4 +57,23 @@ def not_found_and_repeat_delete(sc: Scenario) -> None:
         "delete_assets", "PASS" if benign else "FAIL",
         "" if benign else f"repeat delete unexpectedly succeeded/no-op: is_error={repeat.is_error} text={repeat.error[:300]}",
         repeat.elapsed, {"ids": [asset], "force": True},
+    )
+
+    # Every delete/empty tool annotated idempotentHint=True must be repeat-probed.
+    _probe_repeat_idempotent(sc, "delete_my_onboarding", {})
+    _probe_repeat_idempotent(sc, "empty_trash", {})
+    probed = {"delete_my_onboarding", "empty_trash"}
+    unprobed: list[str] = []
+    for tool in sc.run.client.tools():
+        name = str(tool.get("name") or "")
+        ann = tool.get("annotations") or {}
+        if ann.get("idempotentHint") is not True:
+            continue
+        if name.startswith(("delete_", "remove_", "bulk_delete")) or name == "empty_trash":
+            if name not in probed:
+                unprobed.append(name)
+    sc._record(
+        "all idempotent delete/empty tools have repeat probes",
+        "", "PASS" if not unprobed else "FAIL",
+        "" if not unprobed else f"unprobed idempotent delete tool(s): {unprobed}",
     )

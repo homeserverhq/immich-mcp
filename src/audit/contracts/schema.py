@@ -88,15 +88,27 @@ def _schema_checks(sc: Scenario) -> None:
     check("all annotations have five fields", not missing_ann, f"issues: {missing_ann[:20]}")
 
     conflicts: list[str] = []
+    delete_like = (
+        lambda n: n.startswith(("delete_", "remove_", "bulk_delete"))
+        or n in {"dismiss_duplicate_group", "empty_trash"}
+    )
     for name, tool in by_name.items():
         ann = tool.get("annotations") or {}
         if name.startswith("create_") and ann.get("idempotentHint") is True:
             conflicts.append(f"{name}:create-idempotent")
-        if name.startswith(("delete_", "remove_", "bulk_delete")) or name == "dismiss_duplicate_group":
-            if ann.get("destructiveHint") is not True:
-                conflicts.append(f"{name}:destructive")
-            if ann.get("idempotentHint") is True and name not in {"delete_my_onboarding"}:
-                conflicts.append(f"{name}:delete-idempotent")
+        destructive = (
+            delete_like(name)
+            or name.startswith("untag_")
+            or name == "copy_asset"
+        )
+        if destructive and ann.get("destructiveHint") is not True:
+            conflicts.append(f"{name}:destructive")
+        if (
+            delete_like(name)
+            and ann.get("idempotentHint") is True
+            and name not in {"delete_my_onboarding", "empty_trash"}
+        ):
+            conflicts.append(f"{name}:delete-idempotent")
         if name.startswith(("get_", "list_", "search_")) and ann.get("readOnlyHint") is not True:
             conflicts.append(f"{name}:readonly")
     check("annotation safety hints consistent", not conflicts, f"conflicts: {conflicts}")
@@ -108,11 +120,35 @@ def _schema_checks(sc: Scenario) -> None:
             bad_dates.append(f"{tool_name}.{param}")
     check("canonical date/datetime hints on schema", not bad_dates,
           f"bad: {bad_dates}")
-    # Duration parameters are not exposed as ISO duration strings by Immich (seconds ints).
-    duration_tools = [n for n, t in by_name.items()
-                      if any("duration" in p.lower() for p in ((t.get("inputSchema") or {}).get("properties") or {}))]
-    check("duration parameter class reviewed", True,
-          f"duration parameters: {sorted(duration_tools)} (integer seconds/API-native)")
+    # Duration parameters are API-native integer seconds, not ISO duration strings.
+    duration_params: set[str] = set()
+    duration_issues: list[str] = []
+    for name, tool in by_name.items():
+        props = (tool.get("inputSchema") or {}).get("properties") or {}
+        for prop, spec in props.items():
+            if "duration" not in prop.lower():
+                continue
+            duration_params.add(f"{name}.{prop}")
+            desc = str(spec.get("description") or "")
+            is_integer = spec.get("type") == "integer" or any(
+                isinstance(variant, dict) and variant.get("type") == "integer"
+                for variant in (spec.get("anyOf") or [])
+            )
+            if not is_integer:
+                duration_issues.append(f"{name}.{prop}:type={spec.get('type')}")
+            if "seconds" not in desc.lower():
+                duration_issues.append(f"{name}.{prop}:description-missing-seconds")
+            if DURATION_HINT in desc:
+                duration_issues.append(f"{name}.{prop}:iso-duration-hint")
+    expected_duration = {
+        "upload_asset.duration",
+        "update_my_preferences.memories_duration",
+    }
+    missing_duration = sorted(expected_duration - duration_params)
+    if missing_duration:
+        duration_issues.append(f"missing expected duration params: {missing_duration}")
+    check("duration parameters are API-native integer seconds", not duration_issues,
+          f"issues: {duration_issues}")
 
     bad_pagination: list[str] = []
     for name in PAGINATION_TOOLS:
@@ -128,22 +164,36 @@ def _schema_checks(sc: Scenario) -> None:
     check("pagination fields present with integer defaults", not bad_pagination,
           f"bad: {bad_pagination}")
 
+    gate_phrase = "honored only when ALLOW_ALL_AGGREGATE=true"
     bad_gate: list[str] = []
+    over_gate: list[str] = []
     for name, tool in by_name.items():
-        if not name.startswith("list_"):
-            continue
         props = (tool.get("inputSchema") or {}).get("properties") or {}
-        spec = props.get("include_all_fields") or {}
-        if spec.get("type") != "boolean" or spec.get("default") is not False:
-            bad_gate.append(f"{name}:param")
-        if "ALLOW_ALL_AGGREGATE=true" not in str(spec.get("description") or ""):
-            bad_gate.append(f"{name}:param-doc")
+        if name.startswith("list_"):
+            spec = props.get("include_all_fields") or {}
+            if not spec:
+                bad_gate.append(f"{name}:missing-param")
+                continue
+            if spec.get("type") != "boolean" or spec.get("default") is not False:
+                bad_gate.append(f"{name}:param")
+            if gate_phrase not in str(spec.get("description") or ""):
+                bad_gate.append(f"{name}:param-doc")
+        elif "include_all_fields" in props:
+            if name.startswith(("create_", "update_", "delete_", "remove_", "upload_")):
+                continue
+            spec = props["include_all_fields"]
+            if spec.get("type") != "boolean" or spec.get("default") is not False:
+                bad_gate.append(f"{name}:param")
+            if gate_phrase in str(spec.get("description") or ""):
+                over_gate.append(f"{name}:param-doc")
     check("aggregate list gate documented and gated", not bad_gate,
           f"bad: {bad_gate}")
+    check("non-list tools do not apply aggregate gate", not over_gate,
+          f"over-gated: {over_gate}")
 
     exposed: list[str] = []
     for name, tool in by_name.items():
-        if name.startswith(("create_", "update_", "delete_", "remove_")):
+        if name.startswith(("create_", "update_", "delete_", "remove_", "untag_")):
             props = (tool.get("inputSchema") or {}).get("properties") or {}
             if "include_all_fields" in props:
                 exposed.append(name)

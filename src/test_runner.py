@@ -846,6 +846,7 @@ async def main():
             print(f"\n**ALL TESTS PASS**")
         else:
             print(f"\n**TESTS FAILING** — see above for details")
+        raise SystemExit(1 if failed else 0)
 
 
 if __name__ == "__main__":
