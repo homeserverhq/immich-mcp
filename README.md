@@ -58,23 +58,17 @@ docker run -d --name immich-mcp \
     -e IMMICH_BASE_URL="http://immich-app:2283" \
     -e IMMICH_PUBLIC_URL="https://immich.example.com" \
     -e MCP_SERVER_PORT=80 \
-    -p 80:80 \
     immich-mcp:latest
-```
 
 The MCP server serves at `http://immich-mcp:80/mcp` (Streamable HTTP).
+```
 
 ## ⚠️ Important Notes
 
-- **📋 `include_all_fields`** — Available on record GET, list, and
-  domain/search tools that return records; controls whether all available
-  fields are included in responses (defaults to `False`). Single-record GET
-  and domain/search tools pass it through directly; aggregate list tools
-  honor it only when `ALLOW_ALL_AGGREGATE=true`. It is not exposed on
-  create/update/delete tools and is omitted from URL-only/reference tools
-  (`get_asset_exif`, `get_asset_thumbnail_url`, `get_asset_original_url`,
-  `get_asset_video_url`, `get_person_thumbnail_url`,
-  `get_user_profile_image_url`).
+- **📋 `include_all_fields`** — The `include_all_fields` parameter (available
+  on all `get_*` and `list_*` tools) controls whether all available fields
+  are included in responses. Defaults to `False` for performance; set to
+  `True` only when additional fields are needed.
 - **🔒 `ALLOW_ALL_AGGREGATE`** — Controls whether aggregate listing tools respect the `include_all_fields` parameter. When set to `false` (default), all aggregate list operations silently return only default fields regardless of the caller's request.
 - **⚡ TOON Compression** — All bulk list responses are automatically
   compressed using TOON to reduce token consumption by 30–60%.
@@ -82,53 +76,6 @@ The MCP server serves at `http://immich-mcp:80/mcp` (Streamable HTTP).
   key fields. All other fields default to empty strings or reasonable values.
   The owner/user assignment field is automatically set to the authenticated
   user for most resources.
-
-## 🧪 Semantic Audit
-
-The repository ships a live semantic audit suite in `src/audit/` that talks
-to the running MCP endpoint over Streamable HTTP JSON-RPC, decodes TOON
-responses, and checks metadata, CRUD round-trips, projection and the
-`ALLOW_ALL_AGGREGATE` gate, pagination bounds, ISO date classes, error
-behavior, cross-tool consistency, fixture cleanup, and residue.
-
-```bash
-# Metadata/schema checks only (no token required)
-python -m src.audit.runner --l0
-
-# List registered domains
-python -m src.audit.runner --list-domains
-
-# Run selected domains
-python -m src.audit.runner --domain schema,assets,albums
-
-# Full run with coverage and residue gates (reports written outside the repo)
-python -m src.audit.runner --all --report /tmp/immich-audit.md --json /tmp/immich-audit.json
-
-# Optional helper self-test
-python -m src.audit.selftest
-```
-
-Environment variables:
-
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `MCP_URL` | No | MCP endpoint; defaults to `http://localhost:${MCP_SERVER_PORT}/mcp`. |
-| `API_KEY` | Yes (live runs) | Immich API key sent as the Bearer token. Not required for `--l0`. |
-| `MCP_SERVER_PORT` | No | Used for the default URL when `MCP_URL` is unset. |
-| `ALLOW_ALL_AGGREGATE` | No | Fingerprinted and used by projection checks (both modes documented). |
-| `AUDIT_TENANT` | No | Set to `false` to skip disposable user creation. |
-| `AUDIT_SECOND_USER` / `AUDIT_SECOND_PASSWORD` | No | Optional second-user credentials for sharing/isolation checks; a disposable user is created when unset. |
-
-Reports are written to the paths given by `--report` / `--json` (defaults
-under `/tmp`) and are never committed. `--all` enforces full coverage: every
-live tool must be declared by a contract, every declared tool must be called
-(unknown contract tools fail), and every nested object input parameter must
-be exercised; any FAIL, coverage violation, or residue exits non-zero.
-Documented SKIP categories cover external capabilities that the disposable
-stack cannot exercise (for example server-side smart-search model inference,
-reverse-geocoding provider data, and duplicate-group detection when no
-duplicate fixture exists). Fixtures use the `MCPAudit-{run_id}-` prefix and
-are cleaned up on success and failure.
 
 ## 🛠️ API Tool Mapping
 
