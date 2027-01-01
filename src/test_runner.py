@@ -19,7 +19,8 @@ from toon_mcp import toon_to_json
 
 MCP_SERVER_PORT = os.environ.get("MCP_SERVER_PORT", "6042")
 API_KEY = os.environ.get("API_KEY", "")
-MCP_URL = f"http://localhost:{MCP_SERVER_PORT}/mcp"
+MCP_URL = os.environ.get("MCP_URL") or f"http://localhost:{MCP_SERVER_PORT}/mcp"
+EXPECTED_PUBLIC_URL = (os.environ.get("IMMICH_PUBLIC_URL") or os.environ.get("IMMICH_BASE_URL") or "").rstrip("/")
 
 MCP_HEADERS = {
     "Authorization": f"Bearer {API_KEY}",
@@ -222,6 +223,20 @@ def pick_first_face_id(key: str) -> Optional[str]:
         if isinstance(first, dict):
             return first.get("id")
     return None
+
+
+def check_public_url(label: str, store_key: str) -> None:
+    entry = store.get(store_key, {})
+    url = entry.get("url", "") if isinstance(entry, dict) else ""
+    expected = EXPECTED_PUBLIC_URL.rstrip("/")
+    ok = bool(url) and (not expected or url.startswith(expected + "/"))
+    results.append({
+        "label": label,
+        "tool": "public_url",
+        "status": "PASSED" if ok else "FAILED",
+        "reason": "" if ok else f"URL '{url}' does not start with expected origin '{expected}'",
+    })
+    log(f"  {'PASS' if ok else 'FAIL'} {label}: {url[:100]}")
 
 
 def make_name(base: str) -> str:
@@ -620,16 +635,19 @@ async def main():
         # Phase 11: Asset-Dependent Tools (17 tests: K1-K23)
         # =========================================================================
         log("\n=== Phase 11: Asset-Dependent Tools ===")
-        await run_test(session, "K1 get_asset_thumbnail_url", "get_asset_thumbnail_url",
-            {"id": ASSET_IDS[0]})
-        await run_test(session, "K2 get_asset_original_url", "get_asset_original_url",
-            {"id": ASSET_IDS[0]})
+        await run_test_with_store(session, "K1 get_asset_thumbnail_url", "get_asset_thumbnail_url",
+            {"id": ASSET_IDS[0]}, store_key="asset_thumbnail_url")
+        await run_test_with_store(session, "K2 get_asset_original_url", "get_asset_original_url",
+            {"id": ASSET_IDS[0]}, store_key="asset_original_url")
         await run_test(session, "K3 get_asset_by_id", "get_asset_by_id",
             {"id": ASSET_IDS[0]})
         await run_test(session, "K20 get_asset_exif", "get_asset_exif",
             {"id": ASSET_IDS[0]})
-        await run_test(session, "K21 get_asset_video_url", "get_asset_video_url",
-            {"id": ASSET_IDS[0]})
+        await run_test_with_store(session, "K21 get_asset_video_url", "get_asset_video_url",
+            {"id": ASSET_IDS[0]}, store_key="asset_video_url")
+        check_public_url("U1 asset_thumbnail_url public origin", "asset_thumbnail_url")
+        check_public_url("U2 asset_original_url public origin", "asset_original_url")
+        check_public_url("U3 asset_video_url public origin", "asset_video_url")
         await run_test(session, "K4 get_asset_ocr", "get_asset_ocr",
             {"id": ASSET_IDS[0]})
         await run_test(session, "K5 get_asset_metadata", "get_asset_metadata",
@@ -719,8 +737,9 @@ async def main():
             {"id": pick_id("my_user_info")})
         await run_test(session, "P2 update_my_user", "update_my_user",
             {"name": make_name("UpdatedUser")})
-        await run_test(session, "P4 get_user_profile_image_url", "get_user_profile_image_url",
-            {"id": pick_id("my_user_info")})
+        await run_test_with_store(session, "P4 get_user_profile_image_url", "get_user_profile_image_url",
+            {"id": pick_id("my_user_info")}, store_key="profile_image_url")
+        check_public_url("U4 profile_image_url public origin", "profile_image_url")
 
         # =========================================================================
         # Phase 17: Trash Tools (1 test: Q1)

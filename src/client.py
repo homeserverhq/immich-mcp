@@ -5,19 +5,32 @@ import datetime as dt
 from typing import Any, Optional
 
 import httpx
+from urllib.parse import urlparse
+
+
+def _validate_origin(url: str, env_name: str) -> str:
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError(
+            f"{env_name} must be an http:// or https:// origin, got {url!r}"
+        )
+    return url
 
 
 def _normalize_datetime(value: str) -> str:
-    if re.match(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$', value):
-        parsed = dt.datetime.fromisoformat(value)
-        parsed = parsed.astimezone(dt.timezone.utc)
-        return parsed.strftime('%Y-%m-%d %H:%M:%S')
-    if re.match(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}', value):
+    if not value:
+        return value
+    if not re.match(
+        r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[+-]\d{2}:\d{2}|Z)$',
+        value,
+    ):
         raise ValueError(
             f"Invalid datetime: {value}. Timezone offset is required. "
-            "Must use format: 2026-06-22T15:00:00-04:00"
+            "Must use ISO 8601 format: 2026-06-22T15:00:00-04:00"
         )
-    return value
+    parsed = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    parsed = parsed.astimezone(dt.timezone.utc)
+    return parsed.strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
 COMMON_FIELDS = {
@@ -212,8 +225,9 @@ class ImmichClient:
                 "Immich URL required. Set IMMICH_BASE_URL env var "
                 "or pass base_url."
             )
+        self.base_url = _validate_origin(self.base_url, "IMMICH_BASE_URL")
         public_url = os.getenv("IMMICH_PUBLIC_URL", "").rstrip("/")
-        self.public_url = public_url or self.base_url
+        self.public_url = _validate_origin(public_url, "IMMICH_PUBLIC_URL") if public_url else self.base_url
 
     def _get_headers(self, api_key: Optional[str] = None) -> dict[str, str]:
         headers = {
@@ -232,7 +246,7 @@ class ImmichClient:
     ) -> Any:
         url = f"{self.base_url}/api{path}"
         headers = self._get_headers(api_key)
-        async with httpx.AsyncClient(timeout=60.0) as client:
+        async with httpx.AsyncClient(timeout=180.0) as client:
             response = await client.request(method, url, headers=headers, **kwargs)
             response.raise_for_status()
             if response.status_code == 204:
